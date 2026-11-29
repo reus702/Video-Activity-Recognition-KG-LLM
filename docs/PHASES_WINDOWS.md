@@ -1,22 +1,24 @@
-# Passaggio a Windows per il training delle sottoazioni
+# Variante 4 su Windows con video della camera hand
 
 ## Obiettivo
 
-La tesi misura il contributo di KnowRob al riconoscimento di `PICK`,
-`REMOVE`, `INSERT` e `PLACE` dal video della camera al polso. Il prossimo
-esperimento usa le nove sottoazioni annotate in REASSEMBLE. La testa delle
-sottoazioni si allena sugli intervalli HDF5. In valutazione riceve solo RGB,
-come il classificatore delle macroazioni. Il checkpoint R(2+1)D delle
-macroazioni resta congelato.
+La variante 4 usa il Prototype Classifier per classificare `PICK`,
+`REMOVE`, `INSERT` e `PLACE` a partire dagli embedding Kinetics congelati.
+Un secondo encoder R(2+1)D, congelato dopo il fine-tuning su `hand`,
+fornisce le feature alla testa delle nove sottoazioni. La testa è uno
+strato lineare addestrato sugli intervalli HDF5. In valutazione i due
+rami ricevono RGB e KnowRob usa le fasi predette dalla testa.
 
-L’ontologia contiene nove sottoazioni, otto associazioni singole e quattro
+L’ontologia delle fasi contiene otto associazioni singole e quattro
 sequenze ordinate. Un evento nella finestra corrente può dare evidenza
-singola. Un evento precedente della stessa registrazione può rafforzarla
-se precede il secondo evento e rientra nel contesto temporale. I bonus
-sono positivi e limitati a quello più forte per azione. Il report conserva
-query, tempi, confidenze, correzioni e regressioni.
+singola. Una fase precedente della stessa registrazione può completare
+una sequenza se precede la seconda fase senza sovrapporsi e dista al
+massimo 6 s. Il bonus per azione usa il più forte tra metà della confidenza
+singola e la confidenza minore nella coppia, moltiplicato per il bonus base.
+Le transizioni statiche tra macroazioni appartengono al
+[confronto storico](KNOWROB_BASELINE.md).
 
-## Risultati verificati sul Mac
+## Diagnostica storica con sottoazioni annotate
 
 KnowRob ha restituito tutte le 12 associazioni. La diagnostica ha usato
 le 2.589 finestre di validazione e le predizioni già salvate del
@@ -31,9 +33,8 @@ questi risultati.
 
 Le 11 correzioni riguardano `INSERT` e `REMOVE`. Il replay esplorativo
 con bonus 0,40 arriva a 96,52% con 17 correzioni e zero regressioni.
-Sono risultati con fasi annotate. Il training e la valutazione delle
-fasi riconosciute da RGB sono i prossimi passaggi. Sul Mac sono passati
-il dry run con video reali e i 23 test unitari.
+Il replay diagnostico fornisce a KnowRob le fasi lette dagli HDF5. La
+valutazione principale più sotto ricava le fasi direttamente dai video.
 
 ## File da trasferire
 
@@ -66,13 +67,15 @@ $Evidence = Join-Path $Pilot 'phase_rules.json'
 $Model = Join-Path $Pilot 'phase_model_win'
 
 & $Python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
-Expand-Archive -LiteralPath $Bundle -DestinationPath $Pilot
+if (-not (Test-Path -LiteralPath $Pilot)) {
+    Expand-Archive -LiteralPath $Bundle -DestinationPath $Pilot
+}
 & $Python -B main.py train-phases --plan-file $Plan --action-run $ActionRun --targets $Targets --output-dir $Model --dry-run
 ```
 
 Il dry run verifica split, campionamento, checkpoint, file RGB e il
-forward di due finestre reali. Se funziona, il prossimo comando avvia
-il training della sola testa delle sottoazioni. Le feature congelate
+forward di due finestre reali. Per addestrare una nuova testa, scegli
+una directory `$Model` libera e usa il prossimo comando. Le feature congelate
 vengono calcolate una volta e riusate per le 12 epoche.
 
 ```powershell
@@ -101,34 +104,54 @@ con `python3 -m src.knowrob_queries --phases --output <file>` in un
 ambiente con il binding KnowRob 2. La valutazione usa direttamente questo
 export. Al training bastano i target e i video RGB.
 
-## Dopo il training
+## Valutazione principale della variante 4
 
-Valuta su tutte le finestre di validazione, mantenendo uguali video e
-punteggi delle macroazioni per tre confronti. Il primo usa solo RGB, il
-secondo aggiunge evidenze di fasi singole, il terzo abilita anche l’ordine
-delle fasi. Controlla Macro-F1, confusione INSERT/REMOVE, copertura,
-correzioni e regressioni. Seleziona soglia e bonus sulla validazione
-prima di eseguire `--partition test` in un file diverso.
+Il comando verifica i checkpoint, usa dieci esempi di supporto per
+macroazione e ripete la valutazione per i seed da 0 a 9. Mantiene uguali
+video e punteggi delle macroazioni nei tre confronti. Il risultato
+principale è `ordered_phases`. I risultati `video` e `single_phases`
+misurano il contributo delle fasi e del loro ordine.
 
 ```powershell
-$Validation = Join-Path $Pilot 'rgb_validation_win.json'
-& $Python -B main.py evaluate-phases --plan-file $Plan --action-run $ActionRun --phase-run $Model --evidence-file $Evidence --output $Validation
+$PrototypeCache = Join-Path $Pilot 'hand_prototype_10shot'
+$Validation = Join-Path $Pilot 'hybrid_ordered_validation_run_002.json'
+& $Python -B main.py evaluate-hybrid-phases --plan-file $Plan --action-run $ActionRun --phase-run $Model --evidence-file $Evidence --prototype-dir $PrototypeCache --output $Validation
 ```
 
-Per ripetere la diagnostica con le fasi annotate e gli stessi punteggi
-salvati delle macroazioni, usa `replay-phases`. La diagnostica usa solo
-le fasi visibili entro ciascuna finestra, senza utilizzare l’ID della
-macroazione per selezionarle. La sua misura riguarda annotazioni fornite
-al grafo, mentre `evaluate-phases` misura il riconoscimento dal video.
+Senza un archivio di embedding compatibile, ometti `--prototype-dir`.
+Il comando li estrarrà dai video. I valori predefiniti sono soglia
+`0.65`, bonus base `0.20` e contesto `6` s. Il confronto produce
+metriche per seed e conserva le query, i tempi e i bonus del ranking
+ordinato per il primo seed. Usa `--partition test` con un nuovo file
+di output dopo aver fissato i parametri sulla validazione.
+L'archivio di validazione non contiene le finestre di test.
+
+`evaluate-phases` ripete il confronto con il modello addestrato per le
+macroazioni. `replay-phases` legge le fasi annotate per la diagnostica
+di quel riferimento.
+
+## Prototipi per macroazioni e sottoazioni
+
+Questa variante usa l'encoder R(2+1)D-18 Kinetics-400 congelato per
+entrambi i compiti. Per ogni sottoazione costruisce due prototipi da
+esempi di supporto, uno con la fase presente e uno con la fase assente.
+KnowRob usa le sottoazioni stimate dal video di validazione.
+
+```powershell
+$Prototype = Join-Path $Pilot 'hand_phase_prototype_10shot_run_002'
+& $Python -B main.py evaluate-phase-prototypes --plan-file $Plan --targets $Targets --evidence-file $Evidence --output-dir $Prototype --seeds 0 1 2 3 4 5 6 7 8 9 --confidences 0.5 0.55 0.6 --bonuses 0.02 0.05 0.1 0.2
+```
+
+Il comando richiede una nuova directory di output. Il report
+`validation_comparison.json` contiene i confronti appaiati sullo split
+di validazione, i supporti selezionati e gli esempi con le tracce delle
+regole. Gli embedding temporali sono salvati accanto al report.
 
 ## Contesto da incollare nella nuova chat
 
 > Leggi AGENTS.md, docs/PROJECT_CONTEXT.md e docs/PHASES_WINDOWS.md.
-> Riprendi l’esperimento REASSEMBLE sulle sottoazioni. Il codice, l’export
-> KnowRob, i target e la diagnostica di validazione sono pronti. Sono su
-> Windows. Individua l’SSD, verifica l’ambiente Python e CUDA, estrai il
-> pacchetto se necessario ed esegui il dry run. Se il dry run riesce,
-> avvia `train-phases` per la testa delle nove sottoazioni sul checkpoint
-> wrist congelato. Mantieni PICK, INSERT, REMOVE e PLACE come output finali.
-> Valuta prima su validazione, con solo RGB in inferenza, e conserva
-> il test per il confronto finale.
+> Riprendi la variante 4 su `hand`. Usa `evaluate-hybrid-phases` per il
+> confronto appaiato con macroazioni a prototipi, sottoazioni predette da
+> RGB e regole KnowRob singole e ordinate. Verifica checkpoint e split
+> del piano sull’SSD e scegli un nuovo file di output. Valuta prima su
+> validazione e conserva il test per il confronto finale.

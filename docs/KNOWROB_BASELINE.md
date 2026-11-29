@@ -129,37 +129,3 @@ The JSON records the two sets of window-level metrics and lists the clips
 whose top-1 label changed. A change is a correction if it matches the
 annotation, a regression if the original label matched the annotation, or
 a change between two incorrect labels. Use a new output path.
-
-## Estimate gripper opening from wrist RGB
-
-`observe-gripper` reads the first and last saved model samples in each
-selected wrist-camera validation clip. It measures the distance between
-the jaws by matching an RGB template from the support split. Weak matches
-or intermediate openings return `null`. The output includes recording,
-segment and clip IDs, original timestamps and match diagnostics.
-
-Run from the repository root with the wrist-camera recordings beside the
-RGB plan and a fresh output path.
-
-```sh
-.venv/bin/python -B main.py observe-gripper \
-  --plan-file outputs/visual_reassemble_hand/plan.json \
-  --output outputs/experiments/reassemble_hand_finetune/gripper_opening_pilot.json \
-  --clip-id 2025-01-09-14-57-02_hand_clip_0021
-```
-
-`knowledge/reassemble_manipulation_state.ttl` defines separate properties for
-gripper opening and occupancy on timestamped snapshots. The active command
-estimates opening. Occupancy observations and their reranking rules are
-planned.
-
-## Planned occupancy evidence
-
-With two reliable observations in the same window, `empty → occupied`
-supports both PICK and REMOVE. The reverse supports both INSERT and PLACE.
-An unknown or unchanged occupancy gives no bonus. Keep the static successor
-bonus of 0.02 as a separate contribution from the proposed occupancy bonus.
-
-For the first comparison, leave the choice within each pair to the visual
-ranking and the existing temporal evidence. Use the labels only for
-training and evaluation. Inference uses RGB and earlier predictions.

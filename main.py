@@ -48,10 +48,8 @@ def main():
     if command == "predict-context":
         predict_context_main()
         return
-    if command == "observe-gripper":
-        observe_gripper_main()
-        return
-    if command in ("prepare-phases", "replay-phases", "train-phases", "evaluate-phases"):
+    if command in ("prepare-phases", "replay-phases", "train-phases", "evaluate-phases",
+                   "evaluate-hybrid-phases", "evaluate-phase-prototypes"):
         phases_main(command)
         return
     if command in ("prepare-experiment", "evaluate-experiment"):
@@ -61,8 +59,8 @@ def main():
         description="Prepare the visual baseline dataset",
         epilog="Commands: prepare-reassemble, prepare-rgb, prepare-experiment, evaluate-experiment, "
                "evaluate-knowrob, trace-knowrob, compare-knowrob, train-visual, predict-context, "
-               "observe-gripper, "
-               "prepare-phases, replay-phases, train-phases, evaluate-phases")
+               "prepare-phases, replay-phases, train-phases, evaluate-hybrid-phases, "
+               "evaluate-phases, evaluate-phase-prototypes")
     inputs = parser.add_mutually_exclusive_group()
     inputs.add_argument("--raw-dir", type=Path, default=RAW_DIR)
     inputs.add_argument("--dataset-plan", type=Path, help="Read only the selected REASSEMBLE recordings")
@@ -210,29 +208,14 @@ def predict_context_main():
     print(f"Saved {report['prediction_count']} context predictions to {args.output}")
 
 
-def observe_gripper_main():
-    """Save RGB-only gripper observations on selected validation windows."""
-    from src.rgb_gripper import observe_validation_gripper
-
-    parser = argparse.ArgumentParser(description="Estimate gripper opening from wrist RGB")
-    parser.add_argument("--plan-file", type=Path, required=True)
-    parser.add_argument("--clip-id", nargs="+", required=True)
-    parser.add_argument("--output", type=Path, required=True)
-    args = parser.parse_args(sys.argv[2:])
-    if args.output.exists():
-        parser.error(f"Output already exists: {args.output}")
-    report = observe_validation_gripper(args.plan_file, args.clip_id)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    write_json(args.output, report)
-    print(f"Saved {len(report['observations'])} RGB observations to {args.output}")
-
-
 def phases_main(command):
     descriptions = {
         "prepare-phases": "Extract low-level REASSEMBLE annotations for the wrist split",
         "replay-phases": "Replay annotated phases on saved action scores as a validation diagnostic",
         "train-phases": "Train a phase head on the frozen wrist action encoder",
         "evaluate-phases": "Compare action rankings using phases predicted from wrist RGB",
+        "evaluate-hybrid-phases": "Evaluate wrist prototypes with single and ordered RGB phase rules",
+        "evaluate-phase-prototypes": "Evaluate frozen wrist RGB prototypes for macroactions and phases",
     }
     parser = argparse.ArgumentParser(prog=f"main.py {command}", description=descriptions[command])
     parser.add_argument("--plan-file", type=Path, required=True, help="Plan from prepare-rgb --camera hand")
@@ -247,6 +230,28 @@ def phases_main(command):
         for partition, counts in report["counts_by_partition"].items():
             print(f"{partition} | {report['usable_clips'][partition]} usable clips | {counts}")
         print(f"Saved {args.output} | {report['omitted_intervals']} invalid intervals omitted")
+        return
+
+    if command == "evaluate-phase-prototypes":
+        parser.add_argument("--targets", type=Path, required=True)
+        parser.add_argument("--evidence-file", type=Path, required=True)
+        parser.add_argument("--output-dir", type=Path, required=True)
+        parser.add_argument("--shots", type=int, default=10)
+        parser.add_argument("--seeds", type=int, nargs="+", default=[0])
+        parser.add_argument("--confidences", type=float, nargs="+", default=[0.55])
+        parser.add_argument("--bonuses", type=float, nargs="+", default=[0.02, 0.2])
+        parser.add_argument("--batch-size", type=int, default=4)
+        parser.add_argument("--history-seconds", type=float, default=6)
+        args = parser.parse_args(sys.argv[2:])
+        from src.phase_prototypes import evaluate_phase_prototypes
+
+        result = evaluate_phase_prototypes(
+            args.plan_file, args.targets, args.evidence_file, args.output_dir, shots=args.shots, seeds=args.seeds,
+            confidences=args.confidences, bonuses=args.bonuses, batch_size=args.batch_size,
+            history_seconds=args.history_seconds, rgb_dir=args.rgb_dir,
+        )
+        print(f"RGB only | mean Macro-F1 {result['visual']['macro_f1']['mean']:.2%}")
+        print(f"Saved: {args.output_dir / 'validation_comparison.json'}")
         return
 
     parser.add_argument("--action-run", type=Path, required=True, help="Completed wrist action training run")
@@ -296,18 +301,29 @@ def phases_main(command):
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--confidence", type=float, default=0.65)
     parser.add_argument("--bonus", type=float, default=0.2)
+    hybrid = command == "evaluate-hybrid-phases"
+    if hybrid:
+        parser.add_argument("--shots", type=int, default=10)
+        parser.add_argument("--seeds", type=int, nargs="+", default=list(range(10)))
+        parser.add_argument("--prototype-dir", type=Path, help="Optional verified cache of Kinetics prototype embeddings")
     args = parser.parse_args(sys.argv[2:])
     from src.phase_training import evaluate_predicted_phases
 
+    prototype = ({"prototype_shots": args.shots, "prototype_seeds": args.seeds,
+                  "prototype_dir": args.prototype_dir} if hybrid else {})
     result = evaluate_predicted_phases(args.plan_file, args.action_run, args.phase_run, args.evidence_file,
                                        args.output, partition=args.partition, batch_size=args.batch_size,
                                        confidence=args.confidence, bonus=args.bonus,
-                                       history_seconds=args.history_seconds, rgb_dir=args.rgb_dir)
-    print(f"Video | {result['video']['accuracy']:.4f} accuracy | {result['video']['macro_f1']:.4f} Macro-F1")
+                                       history_seconds=args.history_seconds, rgb_dir=args.rgb_dir, **prototype)
+    video = result["video"]
+    if hybrid:
+        video = {key: row["mean"] for key, row in video.items()}
+    print(f"Video | {video['accuracy']:.4f} accuracy | {video['macro_f1']:.4f} Macro-F1")
     for variant in ("single_phases", "ordered_phases"):
         row = result[variant]
-        print(f"{variant} | {row['metrics']['accuracy']:.4f} accuracy | "
-              f"{row['metrics']['macro_f1']:.4f} Macro-F1 | {row['corrected']} corrected, {row['regressed']} regressed")
+        metrics = {key: value["mean"] for key, value in row["metrics"].items()} if hybrid else row["metrics"]
+        print(f"{variant} | {metrics['accuracy']:.4f} accuracy | "
+              f"{metrics['macro_f1']:.4f} Macro-F1 | {row['corrected']} corrected, {row['regressed']} regressed")
     print(f"Saved: {args.output}")
 
 

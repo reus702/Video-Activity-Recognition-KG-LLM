@@ -4,17 +4,17 @@
 
 Master's thesis: investigate whether structured robotic knowledge (KnowRob) and LLM reasoning improve few-shot robotic activity recognition from video, compared with a visual-only baseline.
 
-1. Video analysis: extract overlapping wrist RGB windows. An auxiliary head on the frozen R(2+1)D encoder will learn nine timestamped REASSEMBLE phases from HDF5 annotations.
-2. Action recognition: R(2+1)D-18 ranks PICK, PLACE, INSERT and REMOVE. Both the frozen prototype classifier and the supervised fine-tuned checkpoint are retained for comparison.
-3. Knowledge retrieval: KnowRob supplies preferred successors and exports associations between phases, ordered phase pairs and macroactions.
+1. Video analysis: extract overlapping wrist RGB windows. A trained linear head on a frozen wrist R(2+1)D encoder predicts nine phases learned from timestamped REASSEMBLE annotations.
+2. Action recognition: the selected hybrid pipeline ranks PICK, PLACE, INSERT and REMOVE with prototypes built from frozen Kinetics R(2+1)D-18 embeddings. The supervised checkpoint provides a comparison.
+3. Knowledge retrieval: variant 4 uses exported KnowRob associations between single phases, ordered phase pairs and macroactions. Preferred macroaction successors belong to the historical static comparison.
 4. LLM reasoning: proposed Qwen3-8B + KG-RAG consumes the visual candidates, timestamped phase observations, KG evidence and earlier predictions.
 5. Evaluation: compare video alone, video with single-phase evidence and video with ordered-phase evidence on the same held-out recordings. A later experiment will add LLM reasoning.
 
 `docs/Pipeline.pdf` documents the original proposal. The current scope is
 four-class action recognition on REASSEMBLE without training an object detector.
-Baxter remains a possible second dataset. The next experiment uses the
-low-level phases annotated in REASSEMBLE. The Windows runbook and session
-handoff are in [PHASES_WINDOWS.md](PHASES_WINDOWS.md).
+Baxter remains a possible second dataset. The selected `hand` experiment
+uses phases predicted from RGB. The Windows runbook and session handoff
+are in [PHASES_WINDOWS.md](PHASES_WINDOWS.md).
 
 ## Current environment and data
 
@@ -481,10 +481,151 @@ See `docs/FEW_SHOT_BASELINE.md` for both PowerShell commands.
   action checkpoint directly on the SSD. With the default sampling it
   selected 2,218 support and 991 validation windows. A frozen forward
   pass on two real windows yielded features `(2, 512, 2)` and phase
-  logits `(2, 2, 9)`. All 23 unit tests passed. The phase head is still
-  awaiting its first training run. The macroaction checkpoint stays
-  frozen, and the final output remains the four macroactions.
+  logits `(2, 2, 9)`. All 23 unit tests passed. The macroaction checkpoint
+  stays frozen, and the final output remains the four macroactions.
 - The portable bundle `outputs/phase_pilot_20261129.zip` contains the
   verified targets, KnowRob rules and diagnostic report. The workflow,
   PowerShell commands and context for a new Codex session are in
   [PHASES_WINDOWS.md](PHASES_WINDOWS.md).
+
+## First wrist RGB phase training on Windows
+
+- Ran the default `train-phases` pilot with Python 3.12 and CUDA on a GTX
+  1660 SUPER, reading the wrist videos and frozen action checkpoint from
+  the SSD. The sample contained 2,218 training windows from 80 recordings
+  and 991 validation windows from 20 disjoint recordings. The 36 test
+  recordings stayed held out.
+- The best phase checkpoint was epoch 11 of 12. On 1,977 annotated cells
+  in the validation sample, phase Macro-F1 went from 41.96% in epoch 1 to
+  65.10% in epoch 11. Phase F1 ranged from 32.21% for Nudge to 80.54% for
+  Grasp. These metrics evaluate the nine binary phase outputs at a threshold
+  of 0.50. The checkpoint and per-phase metrics are in
+  `outputs/phase_pilot_20261129/phase_model_win/`.
+- `evaluate-phases` compared the same 2,589 labeled wrist validation
+  windows as the original epoch 3 action run. The plan and checkpoint
+  fingerprints matched across runs. All RGB top-1 predictions matched the
+  original saved predictions. The evaluation used confidence 0.65, a
+  base bonus of 0.20 and six seconds of history.
+
+| Wrist macroaction validation variant | Accuracy | Macro-F1 | Corrections | Regressions |
+|---|---:|---:|---:|---:|
+| RGB only | 95.87% | 96.16% | 0 | 0 |
+| RGB with historical static transitions, bonus 0.02 | 95.87% | 96.16% | 0 | 0 |
+| RGB with predicted single phases | 95.94% | 96.23% | 2 | 0 |
+| RGB with predicted single and ordered phases | 95.98% | 96.26% | 3 | 0 |
+| RGB with annotated single and ordered phases | 96.29% | 96.49% | 11 | 0 |
+
+- With predicted phases, the ordered variant reduced `REMOVE` classified
+  as `INSERT` from 51 to 48 and raised REMOVE F1 from 92.12% to 92.38%.
+  The strongest evidence was `Grasp` followed by `Pull` in two corrections
+  and `Grasp` alone in one. Rule coverage was 1,838 windows. Evidence
+  favored the true label over the visual top-1 in four of the 107 baseline
+  errors, compared with 49 errors in the annotated diagnostic.
+- Replaying ordered evidence weights at the same confidence on the saved
+  validation scores yielded three corrections and one regression at bonus
+  0.30 and three corrections and two regressions at 0.40. These are
+  validation-only observations from one training run. All 23 unit tests
+  passed on Windows. The paired evaluation is in
+  `outputs/phase_pilot_20261129/rgb_validation_win.json`.
+
+## Wrist camera 10-shot prototypes with KnowRob phase rules
+
+- Extracted 512-dimensional embeddings from the saved `hand` RGB videos
+  on the SSD with the Kinetics-400 R(2+1)D-18 encoder frozen. The Prototype
+  Classifier uses raw support means and cosine similarity. It follows the
+  historical `hama1` 10-shot protocol with the same recording assignments,
+  four classes and seeds 0 through 9. Each seed draws ten distinct segments
+  per class from the eligible wrist windows. The union covers 373 support
+  clips. Evaluation used the same 2,589 labeled wrist windows per seed.
+- The phase branch uses the existing trained wrist head and its paired
+  supervised encoder. It supplies evidence from `hand` RGB independently
+  of the prototype scores. Recomputed rule bonuses matched the previous
+  wrist evaluation on every labeled clip. The annotation diagnostic uses
+  the same rule matcher and prototype scores, with the HDF5 intervals
+  sampled at the wrist frame times and confidence set to one.
+
+| Variant | Base bonus | Mean accuracy | Mean Macro-F1 | Corrections | Regressions |
+|---|---:|---:|---:|---:|---:|
+| Wrist RGB prototypes | 0 | 55.05% | 50.52% | 0 | 0 |
+| Predicted single phases | 0.02 | 60.56% | 55.87% | 1,469 | 44 |
+| Predicted single and ordered phases | 0.02 | 63.35% | 58.72% | 2,245 | 96 |
+| Annotated single and ordered phases | 0.02 | 66.14% | 60.26% | 2,879 | 9 |
+| Predicted single and ordered phases | 0.20 | 74.73% | 69.07% | 5,591 | 497 |
+| Annotated single and ordered phases | 0.20 | 73.94% | 67.45% | 4,909 | 18 |
+
+- Counts aggregate repeated predictions across the ten seeds. The ordered
+  predicted rules at both reference bonuses improved Macro-F1 in every
+  seed. The median seed-level median top-two cosine gap was 0.01065.
+  The validation-only bonus sweep is sensitive to the score scale. The
+  annotation diagnostic changes the evidence and its weights, so its
+  reranked scores are not an upper bound on this comparison. The test
+  recordings stayed held out.
+- Outputs and the per-clip rule audit are in
+  `outputs/phase_pilot_20261129/hand_prototype_10shot/`. In seed 0, clip
+  `2025-01-09-14-40-21_hand_clip_0025` kept INSERT first with single-phase
+  evidence. Enabling `Grasp` followed by `Pull` raised REMOVE from 0.904476
+  to 0.917939, ahead of INSERT at 0.914564. Both phase-pipeline unit tests
+  passed.
+
+## Wrist macroaction and phase prototypes with a single frozen encoder
+
+- `evaluate-phase-prototypes` uses only the Kinetics-400 R(2+1)D-18
+  checkpoint. It retains two temporal vectors per clip and averages them
+  for macroaction recognition. Each phase uses raw positive and negative
+  means built from ten cells per sign in distinct support segments. A
+  positive cell has at least four frames annotated for that phase. A
+  negative cell has at least four annotated frames and no sample with
+  that phase. The score is the cosine distance to the absent prototype
+  divided by the sum of distances to both prototypes.
+- The CUDA run used 1,718 unique support clips and 3,874 validation
+  timeline clips, with 2,589 macroaction queries per seed. The macroaction
+  support IDs and per-seed RGB metrics matched the previous prototype run.
+  The rules use RGB estimates. Validation annotations are used for
+  metrics. Test recordings stayed held out.
+
+| Wrist validation variant | Phase threshold | Base bonus | Mean accuracy | Mean Macro-F1 | Corrections | Regressions |
+|---|---:|---:|---:|---:|---:|---:|
+| RGB prototypes | | 0 | 55.05% | 50.52% | 0 | 0 |
+| Prototype single phases | 0.50 | 0.05 | 56.61% | 51.48% | 683 | 279 |
+| Prototype single and ordered phases | 0.50 | 0.05 | 62.21% | 53.72% | 2,700 | 846 |
+| Prototype single and ordered phases | 0.50 | 0.20 | 62.27% | 48.78% | 4,046 | 2,177 |
+
+- The ordered variant at threshold 0.50 and bonus 0.05 had the highest
+  Macro-F1 in the validation sweep and improved it in all ten seeds.
+  At that threshold the phase prototypes averaged 32.70% phase Macro-F1
+  on 7,623 annotated cells. Corrections and regressions in the table sum
+  repeated predictions across the ten seeds.
+- In seed 0, clip `2025-01-09-14-40-21_hand_clip_0025` stayed INSERT with
+  single-phase rules. `Grasp` from clip 0024 followed by `Pull` in clip
+  0025 raised REMOVE to 0.932573, ahead of INSERT at 0.929157. The report
+  and temporal embeddings are in
+  `outputs/phase_pilot_20261129/hand_phase_prototype_10shot/`.
+  All 25 unit tests passed. The PowerShell command is in
+  [PHASES_WINDOWS.md](PHASES_WINDOWS.md#prototipi-per-macroazioni-e-sottoazioni).
+
+## Selected wrist pipeline — variant 4
+
+- The main command is `evaluate-hybrid-phases`. It uses frozen Kinetics
+  macroaction prototypes and the trained wrist phase head, then applies
+  the single-phase and ordered-phase rules to RGB predictions. The
+  selected result is `ordered_phases`. The RGB and single-phase scores
+  are paired controls. The static `preferredSuccessor` relations belong
+  to the historical transition experiment.
+- The command reproduced all ten seeds of the earlier hybrid validation
+  on 2,589 labeled windows per seed, with phase confidence 0.65, six
+  seconds of history and base bonus 0.20. Mean accuracy and Macro-F1
+  were 55.05% and 50.52% for RGB, 68.92% and 63.89% for single phases,
+  and 74.73% and 69.07% for single and ordered phases. The ordered result
+  corrected 5,591 predictions and regressed 497 across seeds. The test
+  recordings stayed held out.
+- Verified the rule traces, availability timestamps and exact bonus
+  formula on all seed 0 predictions. Each of the 12 associations appears
+  as the strongest evidence for at least one candidate. A separate CUDA
+  check on 44 clips reproduced the cached rankings using fresh Kinetics
+  extraction. All 26 unit tests passed.
+- Removed the experimental gripper opening command, estimator and unused
+  manipulation-state ontology. Historical results and research controls
+  remain available. The new report is
+  `outputs/phase_pilot_20261129/hybrid_ordered_validation_win.json`.
+  See the [Windows runbook](PHASES_WINDOWS.md#valutazione-principale-della-variante-4)
+  for the command and its inputs.

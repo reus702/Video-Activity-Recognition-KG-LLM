@@ -8,7 +8,7 @@ from torch.utils.data import DataLoader
 from torchvision.models.video import r2plus1d_18
 
 from src.experiment import file_digest
-from src.feature_extraction import VIDEO_WEIGHTS
+from src.feature_extraction import VIDEO_WEIGHTS, VideoFeatureExtractor
 from src.knowrob_queries import ACTIONS
 from src.video_training import SavedVideoClips, load_training_clips, print_progress
 
@@ -30,6 +30,14 @@ def wrist_device():
     if torch.backends.mps.is_available():
         return torch.device("mps")
     return torch.device("cpu")
+
+
+def frozen_wrist_encoder(device):
+    """Use pretrained Kinetics features with the temporal dimension preserved."""
+    model = VideoFeatureExtractor(device=device).model
+    model.fc = nn.Unflatten(1, (512, -1))
+    model.avgpool = nn.AdaptiveAvgPool3d((None, 1, 1))
+    return model
 
 
 def load_action_encoder(run_dir, plan_path, plan, device):
