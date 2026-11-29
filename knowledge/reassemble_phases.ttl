@@ -1,0 +1,54 @@
+@prefix reassemble: <https://example.org/reassemble/actions#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+<https://example.org/reassemble/phases> a owl:Ontology .
+
+reassemble:ManipulationPhase a owl:Class .
+reassemble:OrderedPhasePattern a owl:Class .
+reassemble:phaseSupportsAction a owl:ObjectProperty ;
+    rdfs:domain reassemble:ManipulationPhase ;
+    rdfs:range reassemble:Action .
+reassemble:earlierPhase a owl:ObjectProperty ;
+    rdfs:domain reassemble:OrderedPhasePattern ;
+    rdfs:range reassemble:ManipulationPhase .
+reassemble:laterPhase a owl:ObjectProperty ;
+    rdfs:domain reassemble:OrderedPhasePattern ;
+    rdfs:range reassemble:ManipulationPhase .
+reassemble:patternSupportsAction a owl:ObjectProperty ;
+    rdfs:domain reassemble:OrderedPhasePattern ;
+    rdfs:range reassemble:Action .
+
+# Positive evidence. Several actions can share a phase, and any phase can be missed.
+reassemble:phaseGrasp a reassemble:ManipulationPhase ;
+    reassemble:phaseSupportsAction reassemble:pick, reassemble:remove .
+reassemble:phaseApproach a reassemble:ManipulationPhase .
+reassemble:phaseAlign a reassemble:ManipulationPhase ;
+    reassemble:phaseSupportsAction reassemble:insert .
+reassemble:phaseLift a reassemble:ManipulationPhase ;
+    reassemble:phaseSupportsAction reassemble:pick .
+reassemble:phaseRelease a reassemble:ManipulationPhase ;
+    reassemble:phaseSupportsAction reassemble:insert, reassemble:place .
+reassemble:phasePull a reassemble:ManipulationPhase ;
+    reassemble:phaseSupportsAction reassemble:remove .
+reassemble:phasePush a reassemble:ManipulationPhase ;
+    reassemble:phaseSupportsAction reassemble:insert .
+reassemble:phaseTwist a reassemble:ManipulationPhase .
+reassemble:phaseNudge a reassemble:ManipulationPhase .
+
+reassemble:graspThenLift a reassemble:OrderedPhasePattern ;
+    reassemble:earlierPhase reassemble:phaseGrasp ;
+    reassemble:laterPhase reassemble:phaseLift ;
+    reassemble:patternSupportsAction reassemble:pick .
+reassemble:graspThenPull a reassemble:OrderedPhasePattern ;
+    reassemble:earlierPhase reassemble:phaseGrasp ;
+    reassemble:laterPhase reassemble:phasePull ;
+    reassemble:patternSupportsAction reassemble:remove .
+reassemble:alignThenPush a reassemble:OrderedPhasePattern ;
+    reassemble:earlierPhase reassemble:phaseAlign ;
+    reassemble:laterPhase reassemble:phasePush ;
+    reassemble:patternSupportsAction reassemble:insert .
+reassemble:alignThenRelease a reassemble:OrderedPhasePattern ;
+    reassemble:earlierPhase reassemble:phaseAlign ;
+    reassemble:laterPhase reassemble:phaseRelease ;
+    reassemble:patternSupportsAction reassemble:insert .

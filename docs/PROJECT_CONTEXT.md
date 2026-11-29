@@ -4,15 +4,17 @@
 
 Master's thesis: investigate whether structured robotic knowledge (KnowRob) and LLM reasoning improve few-shot robotic activity recognition from video, compared with a visual-only baseline.
 
-1. Video analysis: OpenCV extracts overlapping RGB windows and estimates jaw opening from the wrist camera. Estimating occupancy without object detection is planned.
+1. Video analysis: extract overlapping wrist RGB windows. An auxiliary head on the frozen R(2+1)D encoder will learn nine timestamped REASSEMBLE phases from HDF5 annotations.
 2. Action recognition: R(2+1)D-18 ranks PICK, PLACE, INSERT and REMOVE. Both the frozen prototype classifier and the supervised fine-tuned checkpoint are retained for comparison.
-3. Knowledge retrieval: KnowRob supplies the existing preferred successor relations. The planned occupancy rules will add evidence about acquisition and release.
-4. LLM reasoning: proposed Qwen3-8B + KG-RAG consumes the visual candidates, timestamped gripper observations, KG evidence and earlier predictions.
-5. Evaluation: compare visual-only, visual + KnowRob and visual + KnowRob + LLM on the same held-out recordings. A separate visual + gripper control can isolate the effect of adding the gripper input.
+3. Knowledge retrieval: KnowRob supplies preferred successors and exports associations between phases, ordered phase pairs and macroactions.
+4. LLM reasoning: proposed Qwen3-8B + KG-RAG consumes the visual candidates, timestamped phase observations, KG evidence and earlier predictions.
+5. Evaluation: compare video alone, video with single-phase evidence and video with ordered-phase evidence on the same held-out recordings. A later experiment will add LLM reasoning.
 
 `docs/Pipeline.pdf` documents the original proposal. The current scope is
 four-class action recognition on REASSEMBLE without training an object detector.
-Baxter remains a possible second dataset.
+Baxter remains a possible second dataset. The next experiment uses the
+low-level phases annotated in REASSEMBLE. The Windows runbook and session
+handoff are in [PHASES_WINDOWS.md](PHASES_WINDOWS.md).
 
 ## Current environment and data
 
@@ -450,21 +452,39 @@ See `docs/FEW_SHOT_BASELINE.md` for both PowerShell commands.
   historical ontology fingerprint. The visual and static validation
   metrics reproduced exactly and all 21 retained regression tests passed.
 
-## Planned gripper occupancy pipeline
+## Low-level phase experiment ready for Windows training — 2026-11-29
 
-- Keep the two static KnowRob transitions and their 0.02 score bonus.
-  An observed change from `empty` to `occupied` will add soft evidence for
-  PICK and REMOVE. The reverse will support INSERT and PLACE. A missing or
-  unchanged occupancy leaves the candidates without an occupancy bonus.
-- Measure opening separately from occupancy. A closed empty gripper is
-  possible. An anonymous held piece can be estimated from a fixed
-  wrist-camera crop with independent training labels for occupancy.
-- The direction of the occupancy change identifies the candidate pair.
-  Use the existing visual scores and causal temporal context to order
-  the pair. A possible later cue is whether the gripper moves relative to
-  a board mount or a free support. Train and tune on separate recordings
-  and preserve uncertain outcomes.
-- Compare the same visual rankings with static knowledge, occupancy
-  evidence and KG-RAG as separate additions. Keep only observations
-  available by the evaluated window end in the input. Dataset annotations
-  are for training and evaluation.
+- `prepare-phases` extracted the nine phase labels from the original
+  HDF5 files for 81 support and 20 validation recordings. The original
+  `hand` timestamps matched the RGB extraction. The target file preserves
+  recording, segment and phase IDs, original event timestamps and outcome.
+  Two invalid annotation intervals were excluded. It covers 16,310
+  support and 3,828 validation windows with at least one trainable cell.
+  No test recordings entered target preparation or the diagnostic.
+- `knowledge/reassemble_phases.ttl` models nine phases, eight
+  single-phase action associations and four ordered phase patterns.
+  A live KnowRob run returned all 12 associations. Evidence is positive
+  and optional. Local observations support candidates and earlier phases
+  can strengthen the evidence within the 6 s lookback. Evidence comes from
+  the same recording and becomes available by the current prediction
+  deadline. Each action receives at most its strongest matching bonus.
+- `replay-phases` compared the same 2,589 saved wrist validation
+  predictions using annotations aligned to the RGB samples. With base
+  bonus 0.20, video-only accuracy was 95.87%. Single phases gave 96.18%
+  (8 corrections, 0 regressions). Ordered phases gave 96.29% and 96.49%
+  Macro-F1 (11 corrections, 0 regressions). All 11 corrections were
+  INSERT/REMOVE confusions. A diagnostic at base bonus 0.40 reached
+  96.52% accuracy (17 corrections, 0 regressions). These scores measure
+  potential with annotated phases. Select settings for predicted phases
+  on validation after training.
+- `train-phases --dry-run` verified the existing plan, RGB videos and
+  action checkpoint directly on the SSD. With the default sampling it
+  selected 2,218 support and 991 validation windows. A frozen forward
+  pass on two real windows yielded features `(2, 512, 2)` and phase
+  logits `(2, 2, 9)`. All 23 unit tests passed. The phase head is still
+  awaiting its first training run. The macroaction checkpoint stays
+  frozen, and the final output remains the four macroactions.
+- The portable bundle `outputs/phase_pilot_20261129.zip` contains the
+  verified targets, KnowRob rules and diagnostic report. The workflow,
+  PowerShell commands and context for a new Codex session are in
+  [PHASES_WINDOWS.md](PHASES_WINDOWS.md).

@@ -51,6 +51,9 @@ def main():
     if command == "observe-gripper":
         observe_gripper_main()
         return
+    if command in ("prepare-phases", "replay-phases", "train-phases", "evaluate-phases"):
+        phases_main(command)
+        return
     if command in ("prepare-experiment", "evaluate-experiment"):
         experiment_main()
         return
@@ -58,7 +61,8 @@ def main():
         description="Prepare the visual baseline dataset",
         epilog="Commands: prepare-reassemble, prepare-rgb, prepare-experiment, evaluate-experiment, "
                "evaluate-knowrob, trace-knowrob, compare-knowrob, train-visual, predict-context, "
-               "observe-gripper")
+               "observe-gripper, "
+               "prepare-phases, replay-phases, train-phases, evaluate-phases")
     inputs = parser.add_mutually_exclusive_group()
     inputs.add_argument("--raw-dir", type=Path, default=RAW_DIR)
     inputs.add_argument("--dataset-plan", type=Path, help="Read only the selected REASSEMBLE recordings")
@@ -221,6 +225,90 @@ def observe_gripper_main():
     args.output.parent.mkdir(parents=True, exist_ok=True)
     write_json(args.output, report)
     print(f"Saved {len(report['observations'])} RGB observations to {args.output}")
+
+
+def phases_main(command):
+    descriptions = {
+        "prepare-phases": "Extract low-level REASSEMBLE annotations for the wrist split",
+        "replay-phases": "Replay annotated phases on saved action scores as a validation diagnostic",
+        "train-phases": "Train a phase head on the frozen wrist action encoder",
+        "evaluate-phases": "Compare action rankings using phases predicted from wrist RGB",
+    }
+    parser = argparse.ArgumentParser(prog=f"main.py {command}", description=descriptions[command])
+    parser.add_argument("--plan-file", type=Path, required=True, help="Plan from prepare-rgb --camera hand")
+    parser.add_argument("--rgb-dir", type=Path, help="RGB root, defaults to the plan's directory")
+    if command == "prepare-phases":
+        parser.add_argument("--raw-dir", type=Path, required=True, help="REASSEMBLE data folder with .h5 files")
+        parser.add_argument("--output", type=Path, required=True)
+        args = parser.parse_args(sys.argv[2:])
+        from src.phase_data import prepare_phases
+
+        report = prepare_phases(args.plan_file, args.raw_dir, args.output, args.rgb_dir)
+        for partition, counts in report["counts_by_partition"].items():
+            print(f"{partition} | {report['usable_clips'][partition]} usable clips | {counts}")
+        print(f"Saved {args.output} | {report['omitted_intervals']} invalid intervals omitted")
+        return
+
+    parser.add_argument("--action-run", type=Path, required=True, help="Completed wrist action training run")
+    if command == "train-phases":
+        parser.add_argument("--targets", type=Path, required=True)
+        parser.add_argument("--output-dir", type=Path, required=True)
+        parser.add_argument("--epochs", type=int, default=12)
+        parser.add_argument("--batch-size", type=int, default=4)
+        parser.add_argument("--train-per-phase", type=int, default=256, help="Sample per phase, 0 for all clips")
+        parser.add_argument("--validation-per-phase", type=int, default=128, help="Sample per phase, 0 for all clips")
+        parser.add_argument("--seed", type=int, default=0)
+        parser.add_argument("--learning-rate", type=float, default=1e-3)
+        parser.add_argument("--dry-run", action="store_true", help="Verify inputs and run only a frozen RGB forward pass")
+        args = parser.parse_args(sys.argv[2:])
+        from src.phase_training import train_phases
+
+        result = train_phases(args.plan_file, args.action_run, args.targets, args.output_dir,
+                              epochs=args.epochs, batch_size=args.batch_size, train_per_phase=args.train_per_phase,
+                              validation_per_phase=args.validation_per_phase, seed=args.seed,
+                              learning_rate=args.learning_rate, dry_run=args.dry_run, rgb_dir=args.rgb_dir)
+        if not args.dry_run:
+            print(f"Saved phase head from epoch {result['epoch']} to {args.output_dir}")
+        return
+
+    parser.add_argument("--evidence-file", type=Path, required=True, help="Verified KnowRob export with --phases")
+    parser.add_argument("--history-seconds", type=float, default=6.0)
+    parser.add_argument("--output", type=Path, required=True)
+    if command == "replay-phases":
+        parser.add_argument("--targets", type=Path, required=True)
+        parser.add_argument("--bonuses", type=float, nargs="+", default=[0.2, 0.05, 0.1, 0.4])
+        args = parser.parse_args(sys.argv[2:])
+        from src.phase_evaluation import phase_oracle
+
+        result = phase_oracle(args.plan_file, args.action_run, args.targets, args.evidence_file, args.output,
+                              args.bonuses, args.history_seconds, args.rgb_dir)
+        print(f"Video | {result['video']['accuracy']:.4f} accuracy | {result['video']['macro_f1']:.4f} Macro-F1")
+        for entry in result["comparisons"]:
+            for variant in ("single_phases", "ordered_phases"):
+                row = entry[variant]
+                print(f"{variant} | bonus {entry['bonus']:.2f} | {row['metrics']['accuracy']:.4f} accuracy | "
+                      f"{row['corrected']} corrected, {row['regressed']} regressed")
+        print(f"Saved: {args.output}")
+        return
+
+    parser.add_argument("--phase-run", type=Path, required=True)
+    parser.add_argument("--partition", choices=("validation", "test"), default="validation")
+    parser.add_argument("--batch-size", type=int, default=4)
+    parser.add_argument("--confidence", type=float, default=0.65)
+    parser.add_argument("--bonus", type=float, default=0.2)
+    args = parser.parse_args(sys.argv[2:])
+    from src.phase_training import evaluate_predicted_phases
+
+    result = evaluate_predicted_phases(args.plan_file, args.action_run, args.phase_run, args.evidence_file,
+                                       args.output, partition=args.partition, batch_size=args.batch_size,
+                                       confidence=args.confidence, bonus=args.bonus,
+                                       history_seconds=args.history_seconds, rgb_dir=args.rgb_dir)
+    print(f"Video | {result['video']['accuracy']:.4f} accuracy | {result['video']['macro_f1']:.4f} Macro-F1")
+    for variant in ("single_phases", "ordered_phases"):
+        row = result[variant]
+        print(f"{variant} | {row['metrics']['accuracy']:.4f} accuracy | "
+              f"{row['metrics']['macro_f1']:.4f} Macro-F1 | {row['corrected']} corrected, {row['regressed']} regressed")
+    print(f"Saved: {args.output}")
 
 
 def prepare_rgb_main():
