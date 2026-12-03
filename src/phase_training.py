@@ -212,6 +212,9 @@ def evaluate_predicted_phases(plan_path, action_run, phase_run, evidence_path, o
             by_seed[seed] = {"video": classification_metrics(visual, classes),
                              "single_phases": singles, "ordered_phases": ordered}
             if seed == prototype_seeds[0]:
+                for prediction in predictions:
+                    single, sequence = supports[prediction["clip_id"]]
+                    prediction["phase_rule_matches"] = {"single": single, "ordered": sequence}
                 result.update(prediction_seed=seed, predictions=predictions)
         result.update(primary_variant="ordered_phases", macroaction_model=prototype_info, by_seed=by_seed,
                       video=aggregate_metrics([row["video"] for row in by_seed.values()]))

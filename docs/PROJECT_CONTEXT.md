@@ -7,8 +7,8 @@ Master's thesis: investigate whether structured robotic knowledge (KnowRob) and 
 1. Video analysis: extract overlapping wrist RGB windows. A trained linear head on a frozen wrist R(2+1)D encoder predicts nine phases learned from timestamped REASSEMBLE annotations.
 2. Action recognition: the selected hybrid pipeline ranks PICK, PLACE, INSERT and REMOVE with prototypes built from frozen Kinetics R(2+1)D-18 embeddings. The supervised checkpoint provides a comparison.
 3. Knowledge retrieval: variant 4 uses exported KnowRob associations between single phases, ordered phase pairs and macroactions. Preferred macroaction successors belong to the historical static comparison.
-4. LLM reasoning: proposed Qwen3-8B + KG-RAG consumes the visual candidates, timestamped phase observations, KG evidence and earlier predictions.
-5. Evaluation: compare video alone, video with single-phase evidence and video with ordered-phase evidence on the same held-out recordings. A later experiment will add LLM reasoning.
+4. LLM reasoning: an optional replay pilot passes saved visual candidates and timestamped KnowRob evidence to a Qwen3 model through Ollama. A later experiment can add full recording history.
+5. Evaluation: compare video alone, video with single-phase evidence and video with ordered-phase evidence on the same held-out recordings. The LLM pilot starts on validation.
 
 `docs/Pipeline.pdf` documents the original proposal. The current scope is
 four-class action recognition on REASSEMBLE without training an object detector.
@@ -629,3 +629,173 @@ See `docs/FEW_SHOT_BASELINE.md` for both PowerShell commands.
   `outputs/phase_pilot_20261129/hybrid_ordered_validation_win.json`.
   See the [Windows runbook](PHASES_WINDOWS.md#valutazione-principale-della-variante-4)
   for the command and its inputs.
+
+## Held-out wrist test for variant 4
+
+- Ran `evaluate-hybrid-phases --partition test` against 36 disjoint
+  `hand` recordings with 4,022 labeled windows per seed and 6,274
+  timeline windows. The run used ten shots per class and seeds 0 through
+  9. Support clip IDs, plan, both checkpoints and graph export matched
+  validation. The phase confidence was 0.65, the base bonus 0.20 and the
+  context 6 s. The test used RGB phase predictions with fresh embeddings.
+
+| Test variant | Mean Accuracy | Mean Macro-F1 | Corrections | Regressions |
+|---|---:|---:|---:|---:|
+| RGB prototypes | 52.74% | 50.02% | 0 | 0 |
+| Predicted single phases | 67.34% | 63.59% | 6,215 | 344 |
+| Predicted single and ordered phases | 74.38% | 68.82% | 9,543 | 838 |
+
+- Ordered evidence improved Macro-F1 over RGB by 18.81 percentage points
+  and over single-phase evidence by 5.23 points, with gains in every seed
+  for both comparisons. Ordered evidence raised REMOVE F1 from 45.83%
+  to 78.83% over RGB. PLACE F1 was 36.53% with RGB, 55.31% with single
+  phases and 45.30% with ordered evidence. Correction and regression
+  counts sum predictions across the ten seeds.
+- Recomputed the aggregate metrics and audited the 4,022 seed-0 prediction
+  traces. All 12 phase associations appeared in the traces. Verified
+  same-recording evidence, prediction deadlines and bonus values. The
+  report is `outputs/phase_pilot_20261129/hybrid_ordered_test_win.json`.
+
+## Ordered evidence audit and first LLM replay
+
+- On the held-out wrist test, the mean number of true PLACE windows
+  predicted as INSERT increased from 77.7 with single-phase rules to
+  116.2 with ordered evidence, out of 328 PLACE windows per seed. In
+  seed 0, clip `2025-01-09-15-08-11_hand_clip_0016` was correctly ranked
+  as PLACE with single evidence. An earlier predicted Align followed by
+  Release gained an INSERT bonus of about 0.1395. This exceeded the
+  single-rule ceiling of 0.10 and put INSERT above PLACE. The static
+  successor bonus is outside this evaluation.
+- Added `evaluate-llm` for offline replay of the detailed seed from a
+  variant 4 report. It reviews a fixed sample of visually disputed or
+  close-ranked windows. It sends only candidate scores and saved phase
+  evidence from the report. An override must cite a supplied evidence
+  ID supporting the new class. The replay retains the baseline decision
+  when the model is uncertain or the response is invalid. The report
+  includes paired metrics, decisions and latency.
+- Validation dry run prepared 120 inputs from 1,472 eligible seed-0
+  windows. They came from all 20 validation recordings. All 29 unit tests
+  passed. A simulated HTTP replay processed those 120 real inputs and
+  reproduced the baseline metrics when all decisions were kept. The
+  local Ollama endpoint was unavailable, so real model metrics remain
+  pending. The pilot uses saved candidate evidence. Full timeline
+  context and LLM-generated wording remain later steps.
+- Removed the unused root copy of `reassemble_plan.json`. Its SHA-256
+  matched the historical copy under `outputs/`, which remains available.
+  The [Windows runbook](PHASES_WINDOWS.md#pilota-llm-in-replay) shows the
+  replay command.
+
+## First local Qwen validation pilot
+
+- Ollama loaded Qwen3-4B-Instruct-2507 Q4_K_M on the GTX 1660 SUPER.
+  The first cold request exceeded the 60 s timeout. A fresh five-window
+  run with a 120 s timeout returned five valid keep decisions.
+- Replayed 120 selected seed-0 windows from all 20 validation recordings.
+  Qwen kept 94 decisions, proposed eight accepted changes, returned
+  two uncertain decisions and returned 16 invalid decisions. The warm
+  run had no backend errors and median latency was 1.59 s. Uncertain
+  and invalid decisions retained the baseline.
+- Within the reviewed sample, correct predictions fell from 80 to 72.
+  All eight accepted changes incorrectly replaced REMOVE with PICK.
+  Over all 2,589 seed-0 validation windows, Macro-F1 fell from 70.37%
+  to 70.03%, with zero corrections and eight regressions. This pilot
+  supports retaining variant 4 as the recognition baseline. The LLM was
+  not evaluated on the held-out test.
+- Report `outputs/phase_pilot_20261129/llm_validation_pilot.json`.
+
+## Revised Qwen prompt and shared-phase guard
+
+- Reused the same 120 seed-0 validation inputs, model digest, generation
+  settings and output schema. The revised prompt asks for evidence that
+  distinguishes the alternative from the original prediction and treats
+  earlier phases as potentially belonging to a different movement.
+- The optional Python guard uses the KnowRob rule export verified against
+  the hybrid report. It blocks an override when the baseline has a
+  matched ordered pattern specific to the baseline versus the proposed
+  action, and every cited supporting item is a single phase shared by
+  both actions. It scores the same LLM replies without extra inference.
+- The original prompt scored 70.03% Macro-F1 over the 2,589 seed-0
+  validation windows, with zero corrections and eight regressions. The
+  revised prompt returned 120 valid keep decisions and recovered the
+  70.37% variant-4 baseline. The guard blocked none of the revised
+  replies. Replaying the guard on the original replies blocked all
+  eight incorrect REMOVE-to-PICK overrides based on Grasp alone.
+- All 31 unit tests passed. The paired comparison is
+  `outputs/phase_pilot_20261129/llm_validation_revised_prompt.json`.
+  This comparison used the same validation sample as the original pilot.
+
+## Guard-only test preflight
+
+- The guard-only replay scores the revised prompt with the shared-phase
+  guard against the saved variant-4 baseline. It skips inference if
+  every possible override would fail the evidence checks. Such windows
+  retain the baseline and still contribute to the metrics.
+- The seed-0 test preflight covers all 4,022 labeled windows. Of 2,418
+  eligible windows, 1,710 have a fixed outcome under the guard, leaving
+  708 Qwen requests. All 32 unit tests passed. The two full-prompt test
+  passes were stopped before writing reports. The guard-only run is
+  prepared for manual execution in the
+  [Windows runbook](PHASES_WINDOWS.md#test-finale-con-prompt-rivisto-e-filtro-python).
+
+## Guard-only Qwen test results
+
+- Verified the saved test report for seed 0 against the baseline and
+  rule export fingerprints. Qwen returned 700 keep and eight invalid
+  responses across 708 requests. Both took the original decision, with
+  no overrides proposed for the guard to block. Over all 4,022 windows,
+  accuracy was 75.96% and Macro-F1 was 68.58%, identical to variant 4
+  for seed 0. Median latency was 1.63 s per request.
+- The baseline had 967 errors. The review reached 362 of them, with 215
+  outside the review criterion and 390 fixed by the evidence checks.
+  Using labels only for this retrospective audit, a replacement with
+  the true class was admissible in 346 reviewed errors. For 320 of those,
+  its only saved evidence also supported the baseline action. The other
+  26 had class-distinguishing evidence in the saved payload.
+- Qwen kept PICK in clip `2025-01-09-18-21-40_hand_clip_0167`, although
+  the true REMOVE alternative had a matched Grasp followed by Pull in
+  the current clip, and PICK had Grasp alone. The result motivates
+  testing candidate comparison without the baseline rank in the prompt
+  and testing richer evidence on validation. The test was used for
+  diagnosis after the results were recorded.
+- Report `outputs/phase_pilot_20261129/llm_test_guarded_20261203_175316/risultati.json`.
+
+## Separate single and ordered evidence for Qwen
+
+- The reasoner now uses the revised prompt only. The original prompt and
+  its outcomes remain recorded in the historical validation report.
+  New hybrid reports retain the best single and best ordered match per
+  candidate. For older reports, `--phase-cache` reconstructs them from
+  matching RGB phase probabilities and verifies the saved KnowRob
+  scores and observation times. `shared_with` identifies other actions
+  supported by the same pattern in the verified rule export.
+- Replayed the same 120 seed-0 validation windows with the same model,
+  prompt, output schema and scores. The extended input added one
+  single-phase item to 36 windows. All 36 items supported the current
+  KG choice, with 24 also supporting another action. No additional item
+  supported the true class as an alternative to an incorrect KG choice.
+- Qwen returned 120 keep decisions. The accuracy of 77.64% and Macro-F1
+  of 70.37% over 2,589 seed-0 validation windows matched the previous
+  revised-prompt run. The guard blocked no change and all 33 unit tests
+  passed. The richer payload was tested on validation. Report
+  `outputs/phase_pilot_20261129/llm_validation_richer_evidence.json`.
+
+## Held-out test with separate single and ordered evidence
+
+- Reconstructed the missing single-phase matches in a copy of the
+  seed-0 hybrid test report. Re-encoding 1,319 current windows recovered
+  1,323 additional matches and preserved the original rankings and
+  KnowRob scores. On validation, the reconstruction matched the full
+  phase-evidence calculation for all 2,589 labeled windows.
+- Scored all 4,022 test windows from 36 recordings and repeated the same
+  708 Qwen requests with the same model digest, prompt, schema, generation
+  settings and guard. Of these requests, 28 gained 32 phase matches in
+  total, and all 708 gained rule-sharing metadata. Four extra matches
+  supported the true class on reviewed windows the baseline got wrong.
+- Qwen returned 698 keep and ten invalid responses, with no proposed
+  changes for the guard to block. The final predictions matched variant
+  4 and the previous Qwen run on every window. Accuracy was 75.96% and
+  Macro-F1 was 68.58%, with zero corrections and zero regressions. Saved
+  citations differed on 184 windows that received keep in both runs.
+  Qwen cited an additional match on 17 windows.
+- Reports `outputs/phase_pilot_20261129/hybrid_ordered_test_richer_evidence.json`
+  and `outputs/phase_pilot_20261129/llm_test_richer_evidence_guarded.json`.

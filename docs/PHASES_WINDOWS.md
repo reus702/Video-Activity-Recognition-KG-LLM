@@ -147,6 +147,77 @@ Il comando richiede una nuova directory di output. Il report
 di validazione, i supporti selezionati e gli esempi con le tracce delle
 regole. Gli embedding temporali sono salvati accanto al report.
 
+## Pilota LLM in replay
+
+Il comando `evaluate-llm` legge il report esistente della variante 4 e
+riesamina il seed con le predizioni dettagliate. Seleziona le finestre in
+cui RGB e KnowRob divergono o in cui i due punteggi KnowRob più alti
+distano al massimo 0,02. Il campione è riproducibile e di default contiene
+fino a 120 finestre. Usa le fasi già salvate nel report e i loro tempi
+relativi alla fine della finestra corrente. Le etichette sono usate solo
+per calcolare le metriche.
+
+```powershell
+$Validation = Join-Path $Pilot 'hybrid_ordered_validation_win.json'
+$Preview = Join-Path $Pilot 'llm_validation_preflight_run_002.json'
+& $Python -B main.py evaluate-llm --report $Validation --output $Preview --dry-run
+```
+
+Il dry run esporta gli input per l'LLM. Per misurare il ragionamento,
+avvia il servizio locale Ollama e carica il modello
+`qwen3:4b-instruct-2507-q4_K_M`. Esegui lo stesso comando senza
+`--dry-run`, con `--timeout 120` per il primo caricamento, e scrivi
+su un nuovo file di output. La decisione deve citare
+un'evidenza valida per cambiare classe. In caso di incertezza o errore il
+comando mantiene la classe della variante 4. Il report registra le
+decisioni, le evidenze citate, le correzioni, le regressioni e la latenza.
+La frase in italiano è costruita dalle evidenze verificate.
+
+Il reasoner usa il prompt rivisto. Con `--phase-rules $Evidence` il
+comando calcola il risultato anche con il filtro, usando le stesse
+risposte di Qwen. Il filtro conserva la classe iniziale quando la sostiene
+una sequenza specifica e il cambio cita soltanto fasi singole che
+sostengono entrambe le azioni.
+
+I report ibridi nuovi salvano separatamente la migliore evidenza singola
+e la migliore sequenza per ogni candidato. Con l'export delle regole,
+Qwen riceve entrambe e vede quali altre macroazioni sono sostenute da ogni
+evidenza. Per un report precedente, la cache delle sottoazioni RGB
+compatibile permette di ricostruire le associazioni e verificare i
+bonus già salvati.
+
+```powershell
+$PhaseCache = Join-Path $Pilot 'wrist_phase_cells_validation_win.json'
+$Richer = Join-Path $Pilot 'llm_validation_richer_evidence_run_002.json'
+& $Python -B main.py evaluate-llm --report $Validation --output $Richer --phase-rules $Evidence --phase-cache $PhaseCache --limit 120 --timeout 120
+```
+
+## Test finale con prompt rivisto e filtro Python
+
+`--guard-only` calcola il risultato del filtro e lo confronta con la
+variante 4 già salvata. Sulle 4.022 finestre del seed 0, Qwen riceve solo
+le 708 per cui le evidenze disponibili permettono almeno un cambio
+accettabile. Le altre finestre mantengono la scelta della variante 4 e
+contribuiscono alle metriche. Per avviare il test da PowerShell con Ollama
+in esecuzione, usa questo comando dalla radice della repository.
+
+```powershell
+$Pilot = 'outputs\phase_pilot_20261129'
+$Run = Join-Path $Pilot ('llm_test_guarded_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
+New-Item -ItemType Directory -Path $Run | Out-Null
+& .\.venv\Scripts\python.exe -B main.py evaluate-llm `
+    --report (Join-Path $Pilot 'hybrid_ordered_test_win.json') `
+    --partition test --guard-only `
+    --phase-rules (Join-Path $Pilot 'phase_rules.json') `
+    --limit 4022 --timeout 120 `
+    --output (Join-Path $Run 'risultati.json') 2>&1 |
+    Tee-Object -FilePath (Join-Path $Run 'avanzamento.log')
+```
+
+Il terminale mostra il numero di richieste completate e il tempo stimato
+alla fine. Nella stessa cartella, `avanzamento.log` conserva il testo del
+terminale e `risultati.json` contiene le decisioni e le metriche finali.
+
 ## Contesto da incollare nella nuova chat
 
 > Leggi AGENTS.md, docs/PROJECT_CONTEXT.md e docs/PHASES_WINDOWS.md.

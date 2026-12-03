@@ -48,6 +48,9 @@ def main():
     if command == "predict-context":
         predict_context_main()
         return
+    if command == "evaluate-llm":
+        evaluate_llm_main()
+        return
     if command in ("prepare-phases", "replay-phases", "train-phases", "evaluate-phases",
                    "evaluate-hybrid-phases", "evaluate-phase-prototypes"):
         phases_main(command)
@@ -60,7 +63,7 @@ def main():
         epilog="Commands: prepare-reassemble, prepare-rgb, prepare-experiment, evaluate-experiment, "
                "evaluate-knowrob, trace-knowrob, compare-knowrob, train-visual, predict-context, "
                "prepare-phases, replay-phases, train-phases, evaluate-hybrid-phases, "
-               "evaluate-phases, evaluate-phase-prototypes")
+               "evaluate-phases, evaluate-phase-prototypes, evaluate-llm")
     inputs = parser.add_mutually_exclusive_group()
     inputs.add_argument("--raw-dir", type=Path, default=RAW_DIR)
     inputs.add_argument("--dataset-plan", type=Path, help="Read only the selected REASSEMBLE recordings")
@@ -206,6 +209,47 @@ def predict_context_main():
 
     report = predict_validation_context(args.run_dir, args.output)
     print(f"Saved {report['prediction_count']} context predictions to {args.output}")
+
+
+def evaluate_llm_main():
+    from src.llm_reasoner import MODEL, replay_reasoner
+
+    parser = argparse.ArgumentParser(description="Review saved wrist phase predictions with a local LLM")
+    parser.add_argument("--report", type=Path, required=True, help="Report from evaluate-hybrid-phases")
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--partition", choices=("validation", "test"), default="validation")
+    parser.add_argument("--model", default=MODEL)
+    parser.add_argument("--phase-rules", type=Path, help="Compare the shared-phase guard using the saved KnowRob export")
+    parser.add_argument("--phase-cache", type=Path, help="Reconstruct single and ordered evidence for older reports")
+    parser.add_argument("--guard-only", action="store_true", help="Score only the guarded decisions and skip fixed windows")
+    parser.add_argument("--margin", type=float, default=0.02, help="Review if the top two KG scores are this close")
+    parser.add_argument("--limit", type=int, default=120, help="Maximum number of review requests")
+    parser.add_argument("--timeout", type=float, default=60)
+    parser.add_argument("--dry-run", action="store_true", help="Export review inputs without contacting Ollama")
+    args = parser.parse_args(sys.argv[2:])
+    if (args.guard_only or args.phase_cache) and not args.phase_rules:
+        parser.error("--guard-only and --phase-cache require --phase-rules")
+    try:
+        result = replay_reasoner(args.report, args.output, partition=args.partition, model=args.model,
+                                 margin=args.margin, limit=args.limit, timeout=args.timeout, dry_run=args.dry_run,
+                                 phase_rules_path=args.phase_rules, guard_only=args.guard_only,
+                                 phase_cache_path=args.phase_cache)
+    except RuntimeError as error:
+        parser.exit(1, f"{error}\n")
+    if not args.dry_run:
+        name = "Qwen + shared-phase guard" if args.guard_only else "Qwen review"
+        print(f"Ordered KG baseline | accuracy {result['baseline']['accuracy']:.2%} | "
+              f"Macro-F1 {result['baseline']['macro_f1']:.2%}")
+        print(f"{name} | accuracy {result['metrics']['accuracy']:.2%} | "
+              f"Macro-F1 {result['metrics']['macro_f1']:.2%} | "
+              f"{result['corrected']} corrected, {result['regressed']} regressed")
+        if args.guard_only:
+            print(f"Overrides blocked after Qwen | {len(result['blocked_overrides'])}")
+        if guard := result.get("shared_phase_guard"):
+            print(f"Shared-phase guard Macro-F1 {guard['metrics']['macro_f1']:.2%} | "
+                  f"{guard['corrected']} corrected, {guard['regressed']} regressed | "
+                  f"{len(guard['blocked_overrides'])} overrides blocked")
+    print(f"Saved: {args.output}")
 
 
 def phases_main(command):
