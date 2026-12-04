@@ -11,7 +11,6 @@ from src.experiment import file_digest
 from src.knowrob_queries import PHASES
 from src.phase_data import DEVELOPMENT_PARTITIONS, annotated_cells, load_phase_targets
 from src.wrist_rgb import encode_wrist, load_action_encoder, load_wrist_clips, wrist_device
-from src.video_training import rank_predictions
 
 
 def select_phase_clips(clips, recordings, per_phase, seed):
@@ -89,9 +88,9 @@ def train_phases(plan_path, action_run, targets_path, output_dir, epochs=12, bat
 
     device = wrist_device()
     print(f"Phase encoder | {device}", flush=True)
-    encoder, action_head = load_action_encoder(action_run, plan_path, plan, device)
+    encoder, feature_dim = load_action_encoder(action_run, plan_path, plan, device)
     torch.manual_seed(seed)
-    head = nn.Linear(action_head.in_features, len(PHASES))
+    head = nn.Linear(feature_dim, len(PHASES))
     if dry_run:
         subset = [selections[partition][0][0] for partition in DEVELOPMENT_PARTITIONS]
         features = encode_wrist(subset, recordings, encoder, batch_size, device, "Preflight RGB")
@@ -144,12 +143,13 @@ def train_phases(plan_path, action_run, targets_path, output_dir, epochs=12, bat
 
 
 @torch.no_grad()
-def evaluate_predicted_phases(plan_path, action_run, phase_run, evidence_path, output_path,
-                              partition="validation", batch_size=4, confidence=0.65, bonus=0.2,
-                              history_seconds=6.0, rgb_dir=None, prototype_shots=None,
-                              prototype_seeds=(), prototype_dir=None):
+def evaluate_hybrid_phases(plan_path, action_run, phase_run, evidence_path, output_path, *,
+                           partition="validation", batch_size=4, confidence=0.65, bonus=0.2,
+                           history_seconds=6.0, rgb_dir=None, prototype_shots=10,
+                           prototype_seeds=tuple(range(10)), prototype_dir=None):
     from src.evaluation import aggregate_metrics, classification_metrics
     from src.phase_evaluation import action_comparison, collect_phase_support, load_phase_rules
+    from src.wrist_prototypes import build_prototype_rankings
 
     output_path = Path(output_path)
     if output_path.exists():
@@ -158,13 +158,12 @@ def evaluate_predicted_phases(plan_path, action_run, phase_run, evidence_path, o
         raise ValueError("Use validation or test, positive batch size and bonus, and confidence in [0.5, 1]")
     if not math.isfinite(history_seconds) or history_seconds <= 0:
         raise ValueError("History duration must be positive and finite")
-    if prototype_shots is not None and (prototype_shots < 1 or not prototype_seeds or min(prototype_seeds) < 0
-                                         or len(set(prototype_seeds)) != len(prototype_seeds)):
+    if (prototype_shots < 1 or not prototype_seeds or min(prototype_seeds) < 0
+            or len(set(prototype_seeds)) != len(prototype_seeds)):
         raise ValueError("Prototype evaluation requires positive shots and distinct nonnegative seeds")
     plan, recordings, clips = load_wrist_clips(plan_path, (partition,), rgb_dir)
     classes = plan["classes"]
-    selected = [i for i, clip in enumerate(clips) if clip["ground_truth"] in classes]
-    query = [clips[i] for i in selected]
+    query = [clip for clip in clips if clip["ground_truth"] in classes]
     rules = load_phase_rules(evidence_path)
     device = wrist_device()
     plan_digest = file_digest(plan_path)
@@ -174,16 +173,13 @@ def evaluate_predicted_phases(plan_path, action_run, phase_run, evidence_path, o
     if (checkpoint.get("schema_version") != 1 or checkpoint["source_plan_sha256"] != plan_digest
             or checkpoint["action_checkpoint_sha256"] != action_digest or checkpoint["phases"] != list(PHASES)):
         raise ValueError("Phase checkpoint does not match the wrist split, action checkpoint, or phase labels")
-    if prototype_shots is not None:
-        from src.wrist_prototypes import build_prototype_rankings
-
-        rankings, prototype_info = build_prototype_rankings(
-            plan_path, plan, recordings, query, prototype_shots, prototype_seeds, batch_size, device,
-            rgb_dir=rgb_dir, prototype_dir=prototype_dir,
-        )
-        print(f"Prototype rankings | {len(rankings)} seeds | {len(query)} queries per seed", flush=True)
-    encoder, action_head = load_action_encoder(action_run, plan_path, plan, device)
-    head = nn.Linear(action_head.in_features, len(PHASES)).eval()
+    rankings, prototype_info = build_prototype_rankings(
+        plan_path, plan, recordings, query, prototype_shots, prototype_seeds, batch_size, device,
+        rgb_dir=rgb_dir, prototype_dir=prototype_dir,
+    )
+    print(f"Prototype rankings | {len(rankings)} seeds | {len(query)} queries per seed", flush=True)
+    encoder, feature_dim = load_action_encoder(action_run, plan_path, plan, device)
+    head = nn.Linear(feature_dim, len(PHASES)).eval()
     head.load_state_dict(checkpoint["head"])
     features = encode_wrist(clips, recordings, encoder, batch_size, device, f"Phase RGB | {partition}")
     logits = phase_logits(head, features)
@@ -197,33 +193,25 @@ def evaluate_predicted_phases(plan_path, action_run, phase_run, evidence_path, o
               "source_plan_sha256": plan_digest, "action_checkpoint_sha256": action_digest,
               "phase_checkpoint_sha256": file_digest(phase_path), "phase_rules_sha256": file_digest(evidence_path),
               "confidence": confidence, "bonus": bonus, "history_seconds": history_seconds}
-    if prototype_shots is None:
-        probabilities = action_head.cpu()(features.mean(dim=2)).softmax(dim=1).numpy()
-        visual = rank_predictions(query, probabilities[selected], classes)
+    by_seed = {}
+    for seed, visual in rankings.items():
         singles, _ = action_comparison(visual, supports, classes, bonus)
         ordered, predictions = action_comparison(visual, supports, classes, bonus, True)
-        result.update(video=classification_metrics(visual, classes), single_phases=singles,
-                      ordered_phases=ordered, predictions=predictions)
-    else:
-        by_seed = {}
-        for seed, visual in rankings.items():
-            singles, _ = action_comparison(visual, supports, classes, bonus)
-            ordered, predictions = action_comparison(visual, supports, classes, bonus, True)
-            by_seed[seed] = {"video": classification_metrics(visual, classes),
-                             "single_phases": singles, "ordered_phases": ordered}
-            if seed == prototype_seeds[0]:
-                for prediction in predictions:
-                    single, sequence = supports[prediction["clip_id"]]
-                    prediction["phase_rule_matches"] = {"single": single, "ordered": sequence}
-                result.update(prediction_seed=seed, predictions=predictions)
-        result.update(primary_variant="ordered_phases", macroaction_model=prototype_info, by_seed=by_seed,
-                      video=aggregate_metrics([row["video"] for row in by_seed.values()]))
-        for variant in ("single_phases", "ordered_phases"):
-            rows = [row[variant] for row in by_seed.values()]
-            result[variant] = {"metrics": aggregate_metrics([row["metrics"] for row in rows]),
-                               **{key: sum(row[key] for row in rows) for key in
-                                  ("corrected", "regressed", "changed", "errors_favoring_true_action")},
-                               "rule_coverage_per_seed": rows[0]["rule_coverage"]}
+        by_seed[seed] = {"video": classification_metrics(visual, classes),
+                         "single_phases": singles, "ordered_phases": ordered}
+        if seed == prototype_seeds[0]:
+            for prediction in predictions:
+                single, sequence = supports[prediction["clip_id"]]
+                prediction["phase_rule_matches"] = {"single": single, "ordered": sequence}
+            result.update(prediction_seed=seed, predictions=predictions)
+    result.update(primary_variant="ordered_phases", macroaction_model=prototype_info, by_seed=by_seed,
+                  video=aggregate_metrics([row["video"] for row in by_seed.values()]))
+    for variant in ("single_phases", "ordered_phases"):
+        rows = [row[variant] for row in by_seed.values()]
+        result[variant] = {"metrics": aggregate_metrics([row["metrics"] for row in rows]),
+                           **{key: sum(row[key] for row in rows) for key in
+                              ("corrected", "regressed", "changed", "errors_favoring_true_action")},
+                           "rule_coverage_per_seed": rows[0]["rule_coverage"]}
     output_path.parent.mkdir(parents=True, exist_ok=True)
     write_json(output_path, result)
     return result

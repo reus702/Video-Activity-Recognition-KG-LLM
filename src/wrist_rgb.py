@@ -56,11 +56,11 @@ def load_action_encoder(run_dir, plan_path, plan, device):
     encoder = r2plus1d_18(weights=None)
     encoder.fc = nn.Linear(encoder.fc.in_features, len(classes))
     encoder.load_state_dict(checkpoint["model_state_dict"])
-    action_head = encoder.fc
-    encoder.fc = nn.Unflatten(1, (action_head.in_features, -1))
+    feature_dim = encoder.fc.in_features
+    encoder.fc = nn.Unflatten(1, (feature_dim, -1))
     # Preserve the final feature map's temporal axis while pooling over space.
     encoder.avgpool = nn.AdaptiveAvgPool3d((None, 1, 1))
-    return encoder.eval().requires_grad_(False).to(device), action_head.eval().requires_grad_(False).to(device)
+    return encoder.eval().requires_grad_(False).to(device), feature_dim
 
 
 @torch.no_grad()

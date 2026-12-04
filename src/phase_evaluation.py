@@ -3,12 +3,9 @@ import math
 from collections import defaultdict, deque
 from pathlib import Path
 
-from src.batch import write_json
 from src.evaluation import classification_metrics
-from src.experiment import file_digest
 from src.knowrob_queries import ACTIONS, PHASES, phase_ontology_digest
-from src.phase_data import annotated_cells, load_phase_targets, sampled_cells
-from src.wrist_rgb import load_wrist_clips
+from src.phase_data import sampled_cells
 
 
 def load_phase_rules(evidence_path):
@@ -113,53 +110,3 @@ def action_comparison(visual_rows, supports, classes, bonus, use_order=False):
         predictions.append({"recording_id": row["recording_id"], "clip_id": cid, "segment_id": row["segment_id"],
                             "ground_truth": truth, "candidates": ranked, "visual_top1": old})
     return {"metrics": classification_metrics(predictions, classes), **counts}, predictions
-
-
-def phase_oracle(plan_path, action_run, targets_path, evidence_path, output_path, bonuses,
-                 history_seconds=6.0, rgb_dir=None):
-    """Use annotated phases in a validation diagnostic before any subaction training."""
-    output_path = Path(output_path)
-    if output_path.exists():
-        raise FileExistsError(f"Phase oracle result already exists: {output_path}")
-    if not bonuses or len(bonuses) != len(set(bonuses)) or any(not 0 < bonus <= 1 for bonus in bonuses):
-        raise ValueError("Use distinct score bonuses in (0, 1]")
-    plan, _, clips = load_wrist_clips(plan_path, ("validation",), rgb_dir)
-    targets = load_phase_targets(targets_path, plan_path, plan)
-    candidates_path = Path(action_run) / "validation_predictions.json"
-    run = json.loads((Path(action_run) / "run.json").read_text(encoding="utf-8"))
-    summary = json.loads((Path(action_run) / "summary.json").read_text(encoding="utf-8"))
-    if (not summary["complete"] or run["source_plan_sha256"] != file_digest(plan_path)
-            or run["classes"] != plan["classes"]):
-        raise ValueError("Action run must come from the same wrist validation split")
-    visual = json.loads(candidates_path.read_text(encoding="utf-8"))
-    expected = {clip["clip_id"]: clip for clip in clips if clip["ground_truth"] in plan["classes"]}
-    if len(visual) != len(expected) or {row["clip_id"] for row in visual} != expected.keys():
-        raise ValueError("Use the action run covering all labeled wrist validation clips")
-    for row in visual:
-        clip = expected[row["clip_id"]]
-        if any(row[key] != clip[key] for key in ("recording_id", "segment_id", "ground_truth", "original_frame_times")):
-            raise ValueError(f"Saved predictions differ from the wrist timeline for {row['clip_id']}")
-
-    rules = load_phase_rules(evidence_path)
-    cells = {clip["clip_id"]: [{name: 1.0 for name in cell["phases"]}
-                              for cell in annotated_cells(clip, targets[clip["recording_id"]]["events"])]
-             for clip in clips}
-    supports = collect_phase_support(clips, cells, rules, history_seconds)
-    classes = plan["classes"]
-    comparisons = []
-    for bonus in bonuses:
-        single, _ = action_comparison(visual, supports, classes, bonus)
-        ordered, _ = action_comparison(visual, supports, classes, bonus, True)
-        comparisons.append({"bonus": bonus, "single_phases": single, "ordered_phases": ordered})
-    result, predictions = action_comparison(visual, supports, classes, bonuses[0], True)
-    details = [row for row in predictions if row["visual_top1"] != row["candidates"][0]["action"]
-               or row["ground_truth"] != row["visual_top1"]]
-    report = {"schema_version": 1, "partition": "validation", "phase_source": "annotated_rgb_samples",
-              "source_plan_sha256": file_digest(plan_path), "targets_sha256": file_digest(targets_path),
-              "visual_predictions_sha256": file_digest(candidates_path),
-              "phase_rules_sha256": file_digest(evidence_path), "history_seconds": history_seconds,
-              "video": classification_metrics(visual, classes), "comparisons": comparisons,
-              "detail_bonus": bonuses[0], "detail_result": result, "audit": details}
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    write_json(output_path, report)
-    return report

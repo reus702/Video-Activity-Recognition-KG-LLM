@@ -52,6 +52,9 @@ valutazione principale più sotto ricava le fasi direttamente dai video.
 
 ## Avvio in PowerShell
 
+Dalla guida alla [preparazione RGB e al fine-tuning](FEW_SHOT_BASELINE.md#train-on-the-wrist-camera-with-rgb-and-labels)
+si possono ricostruire il piano `hand` e il checkpoint dell’encoder.
+
 Dalla radice del repository, dopo il pull, usa la `.venv` con Python 3.12
 e PyTorch CUDA su Windows. Cambia `E:` in base alla lettera assegnata all’SSD.
 
@@ -126,27 +129,6 @@ ordinato per il primo seed. Usa `--partition test` con un nuovo file
 di output dopo aver fissato i parametri sulla validazione.
 L'archivio di validazione non contiene le finestre di test.
 
-`evaluate-phases` ripete il confronto con il modello addestrato per le
-macroazioni. `replay-phases` legge le fasi annotate per la diagnostica
-di quel riferimento.
-
-## Prototipi per macroazioni e sottoazioni
-
-Questa variante usa l'encoder R(2+1)D-18 Kinetics-400 congelato per
-entrambi i compiti. Per ogni sottoazione costruisce due prototipi da
-esempi di supporto, uno con la fase presente e uno con la fase assente.
-KnowRob usa le sottoazioni stimate dal video di validazione.
-
-```powershell
-$Prototype = Join-Path $Pilot 'hand_phase_prototype_10shot_run_002'
-& $Python -B main.py evaluate-phase-prototypes --plan-file $Plan --targets $Targets --evidence-file $Evidence --output-dir $Prototype --seeds 0 1 2 3 4 5 6 7 8 9 --confidences 0.5 0.55 0.6 --bonuses 0.02 0.05 0.1 0.2
-```
-
-Il comando richiede una nuova directory di output. Il report
-`validation_comparison.json` contiene i confronti appaiati sullo split
-di validazione, i supporti selezionati e gli esempi con le tracce delle
-regole. Gli embedding temporali sono salvati accanto al report.
-
 ## Pilota LLM in replay
 
 Il comando `evaluate-llm` legge il report esistente della variante 4 e
@@ -206,7 +188,7 @@ $Pilot = 'outputs\phase_pilot_20261129'
 $Run = Join-Path $Pilot ('llm_test_guarded_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
 New-Item -ItemType Directory -Path $Run | Out-Null
 & .\.venv\Scripts\python.exe -B main.py evaluate-llm `
-    --report (Join-Path $Pilot 'hybrid_ordered_test_win.json') `
+    --report (Join-Path $Pilot 'hybrid_ordered_test_richer_evidence.json') `
     --partition test --guard-only `
     --phase-rules (Join-Path $Pilot 'phase_rules.json') `
     --limit 4022 --timeout 120 `
@@ -217,6 +199,9 @@ New-Item -ItemType Directory -Path $Run | Out-Null
 Il terminale mostra il numero di richieste completate e il tempo stimato
 alla fine. Nella stessa cartella, `avanzamento.log` conserva il testo del
 terminale e `risultati.json` contiene le decisioni e le metriche finali.
+Il comando usa il report di test arricchito con le evidenze singole e
+ordinate. Il [riepilogo per la tesi](PIPELINE_TESI.md) riporta i risultati
+verificati e i percorsi degli altri artefatti.
 
 ## Contesto da incollare nella nuova chat
 

@@ -46,23 +46,6 @@ def _positive_answers(ontologies):
     return answer_yes
 
 
-def query_transitions():
-    '''Collect positive KnowRob answers for the four actions.'''
-    answer_yes = _positive_answers((ONTOLOGY,))
-    transitions = []
-    for previous in ACTIONS:
-        for candidate in ACTIONS:
-            query = (f"reassemble:preferredSuccessor(reassemble:{previous.lower()}, "
-                     f"reassemble:{candidate.lower()})")
-            if answer_yes(query):
-                transitions.append({"previous": previous, "candidate": candidate, "query": query})
-    if not transitions:
-        raise RuntimeError("KnowRob returned no positive transitions. Check that it loaded the ontology.")
-    return {"schema_version": 1, "source": "KnowRob",
-            "ontology_sha256": hashlib.sha256(ONTOLOGY.read_bytes()).hexdigest(),
-            "transitions": transitions}
-
-
 def phase_ontology_digest():
     # Git may check out the same Turtle with different line endings on Windows.
     return hashlib.sha256(PHASE_ONTOLOGY.read_text(encoding="utf-8").encode("utf-8")).hexdigest()
@@ -104,22 +87,20 @@ def query_phase_rules():
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Export transition evidence from KnowRob 2")
+    parser = argparse.ArgumentParser(description="Export phase rules from KnowRob 2")
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--phases", action="store_true", help="Export subaction rules")
+    parser.add_argument("--phases", action="store_true", required=True, help="Export subaction rules")
     args = parser.parse_args()
     if args.output.exists():
         parser.error(f"Output already exists: {args.output}")
     try:
-        evidence = query_phase_rules() if args.phases else query_transitions()
+        evidence = query_phase_rules()
     except RuntimeError as exc:
         parser.exit(1, f"{exc}\n")
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("x", encoding="utf-8") as stream:
         json.dump(evidence, stream, indent=2)
-    key = "phase_rules" if args.phases else "transitions"
-    records = evidence[key]
-    print(f"Saved {len(records)} KnowRob answers to {args.output}")
+    print(f"Saved {len(evidence['phase_rules'])} KnowRob answers to {args.output}")
 
 
 if __name__ == "__main__":

@@ -15,6 +15,8 @@ four-class action recognition on REASSEMBLE without training an object detector.
 Baxter remains a possible second dataset. The selected `hand` experiment
 uses phases predicted from RGB. The Windows runbook and session handoff
 are in [PHASES_WINDOWS.md](PHASES_WINDOWS.md).
+The [thesis summary](PIPELINE_TESI.md) maps the current data flow, models,
+results and saved artifacts. This context also records earlier experiments.
 
 ## Current environment and data
 
@@ -221,7 +223,8 @@ See `docs/FEW_SHOT_BASELINE.md` for the commands.
   10-shot outputs reproduced the original visual metrics on 2,895 windows
   for ten seeds. A live runtime was unavailable during that verification.
 
-See `docs/KNOWROB_BASELINE.md` for the export and evaluation commands.
+See [the historical transition experiment](KNOWROB_BASELINE.md) for the
+method, reports and revision containing the original commands.
 
 ## Live KnowRob export and validation — 2026-11-21
 
@@ -600,8 +603,8 @@ See `docs/FEW_SHOT_BASELINE.md` for both PowerShell commands.
   0025 raised REMOVE to 0.932573, ahead of INSERT at 0.929157. The report
   and temporal embeddings are in
   `outputs/phase_pilot_20261129/hand_phase_prototype_10shot/`.
-  All 25 unit tests passed. The PowerShell command is in
-  [PHASES_WINDOWS.md](PHASES_WINDOWS.md#prototipi-per-macroazioni-e-sottoazioni).
+  All 25 unit tests passed. The original PowerShell command is in the
+  runbook at Git revision `9b353f7`.
 
 ## Selected wrist pipeline — variant 4
 
@@ -799,3 +802,25 @@ See `docs/FEW_SHOT_BASELINE.md` for both PowerShell commands.
   Qwen cited an additional match on 17 windows.
 - Reports `outputs/phase_pilot_20261129/hybrid_ordered_test_richer_evidence.json`
   and `outputs/phase_pilot_20261129/llm_test_richer_evidence_guarded.json`.
+
+## Thesis pipeline cleanup and verification — 2026-12-04
+
+- Removed the historical preferred-successor evaluation and its
+  predecessor inference, phase-prototype classification, and the standalone
+  supervised and annotated-phase evaluation commands. The old code is
+  available at Git revision `9b353f7` and the saved reports were preserved.
+  The visual preparation and training tools, the paired variant-4 controls,
+  the phase-rule exporter and the optional LLM replay remain available.
+- All 30 retained tests passed. A fresh CUDA validation run on 2,589
+  labeled windows for each of ten support seeds matched every previously
+  saved metric and the detailed seed-0 rankings. The best single and
+  ordered evidence also matched the reconstruction from the saved phase
+  cache on all 2,589 detailed windows. The training dry run verified the
+  frozen encoder and the two-cell, nine-label output. The guard-only test
+  dry run produced exactly the same 708 Qwen inputs as the completed
+  enriched test replay.
+- The new verification files are
+  `outputs/phase_pilot_20261129/hybrid_cleanup_validation_20261204_155628.json`
+  and `outputs/phase_pilot_20261129/llm_cleanup_test_preflight_20261204_155628.json`.
+  The [thesis summary](PIPELINE_TESI.md) documents the selected pipeline,
+  the experimental findings and their artifacts.

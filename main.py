@@ -33,26 +33,13 @@ def main():
     if command == "prepare-rgb":
         prepare_rgb_main()
         return
-    if command == "evaluate-knowrob":
-        evaluate_knowrob_main()
-        return
-    if command == "trace-knowrob":
-        trace_knowrob_main()
-        return
-    if command == "compare-knowrob":
-        compare_knowrob_main()
-        return
     if command == "train-visual":
         train_visual_main()
-        return
-    if command == "predict-context":
-        predict_context_main()
         return
     if command == "evaluate-llm":
         evaluate_llm_main()
         return
-    if command in ("prepare-phases", "replay-phases", "train-phases", "evaluate-phases",
-                   "evaluate-hybrid-phases", "evaluate-phase-prototypes"):
+    if command in ("prepare-phases", "train-phases", "evaluate-hybrid-phases"):
         phases_main(command)
         return
     if command in ("prepare-experiment", "evaluate-experiment"):
@@ -61,9 +48,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="Prepare the visual baseline dataset",
         epilog="Commands: prepare-reassemble, prepare-rgb, prepare-experiment, evaluate-experiment, "
-               "evaluate-knowrob, trace-knowrob, compare-knowrob, train-visual, predict-context, "
-               "prepare-phases, replay-phases, train-phases, evaluate-hybrid-phases, "
-               "evaluate-phases, evaluate-phase-prototypes, evaluate-llm")
+               "train-visual, prepare-phases, train-phases, evaluate-hybrid-phases, evaluate-llm")
     inputs = parser.add_mutually_exclusive_group()
     inputs.add_argument("--raw-dir", type=Path, default=RAW_DIR)
     inputs.add_argument("--dataset-plan", type=Path, help="Read only the selected REASSEMBLE recordings")
@@ -197,20 +182,6 @@ def train_visual_main():
     print("Saved:", args.output_dir / "summary.json")
 
 
-def predict_context_main():
-    '''Generate the missing visual predictions for validation context windows.'''
-    parser = argparse.ArgumentParser(description="Predict missing validation context with a saved checkpoint")
-    parser.add_argument("--run-dir", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
-    args = parser.parse_args(sys.argv[2:])
-
-    print("Preparing validation context from the saved training run...", flush=True)
-    from src.video_inference import predict_validation_context
-
-    report = predict_validation_context(args.run_dir, args.output)
-    print(f"Saved {report['prediction_count']} context predictions to {args.output}")
-
-
 def evaluate_llm_main():
     from src.llm_reasoner import MODEL, replay_reasoner
 
@@ -255,11 +226,8 @@ def evaluate_llm_main():
 def phases_main(command):
     descriptions = {
         "prepare-phases": "Extract low-level REASSEMBLE annotations for the wrist split",
-        "replay-phases": "Replay annotated phases on saved action scores as a validation diagnostic",
         "train-phases": "Train a phase head on the frozen wrist action encoder",
-        "evaluate-phases": "Compare action rankings using phases predicted from wrist RGB",
         "evaluate-hybrid-phases": "Evaluate wrist prototypes with single and ordered RGB phase rules",
-        "evaluate-phase-prototypes": "Evaluate frozen wrist RGB prototypes for macroactions and phases",
     }
     parser = argparse.ArgumentParser(prog=f"main.py {command}", description=descriptions[command])
     parser.add_argument("--plan-file", type=Path, required=True, help="Plan from prepare-rgb --camera hand")
@@ -274,28 +242,6 @@ def phases_main(command):
         for partition, counts in report["counts_by_partition"].items():
             print(f"{partition} | {report['usable_clips'][partition]} usable clips | {counts}")
         print(f"Saved {args.output} | {report['omitted_intervals']} invalid intervals omitted")
-        return
-
-    if command == "evaluate-phase-prototypes":
-        parser.add_argument("--targets", type=Path, required=True)
-        parser.add_argument("--evidence-file", type=Path, required=True)
-        parser.add_argument("--output-dir", type=Path, required=True)
-        parser.add_argument("--shots", type=int, default=10)
-        parser.add_argument("--seeds", type=int, nargs="+", default=[0])
-        parser.add_argument("--confidences", type=float, nargs="+", default=[0.55])
-        parser.add_argument("--bonuses", type=float, nargs="+", default=[0.02, 0.2])
-        parser.add_argument("--batch-size", type=int, default=4)
-        parser.add_argument("--history-seconds", type=float, default=6)
-        args = parser.parse_args(sys.argv[2:])
-        from src.phase_prototypes import evaluate_phase_prototypes
-
-        result = evaluate_phase_prototypes(
-            args.plan_file, args.targets, args.evidence_file, args.output_dir, shots=args.shots, seeds=args.seeds,
-            confidences=args.confidences, bonuses=args.bonuses, batch_size=args.batch_size,
-            history_seconds=args.history_seconds, rgb_dir=args.rgb_dir,
-        )
-        print(f"RGB only | mean Macro-F1 {result['visual']['macro_f1']['mean']:.2%}")
-        print(f"Saved: {args.output_dir / 'validation_comparison.json'}")
         return
 
     parser.add_argument("--action-run", type=Path, required=True, help="Completed wrist action training run")
@@ -323,51 +269,30 @@ def phases_main(command):
     parser.add_argument("--evidence-file", type=Path, required=True, help="Verified KnowRob export with --phases")
     parser.add_argument("--history-seconds", type=float, default=6.0)
     parser.add_argument("--output", type=Path, required=True)
-    if command == "replay-phases":
-        parser.add_argument("--targets", type=Path, required=True)
-        parser.add_argument("--bonuses", type=float, nargs="+", default=[0.2, 0.05, 0.1, 0.4])
-        args = parser.parse_args(sys.argv[2:])
-        from src.phase_evaluation import phase_oracle
-
-        result = phase_oracle(args.plan_file, args.action_run, args.targets, args.evidence_file, args.output,
-                              args.bonuses, args.history_seconds, args.rgb_dir)
-        print(f"Video | {result['video']['accuracy']:.4f} accuracy | {result['video']['macro_f1']:.4f} Macro-F1")
-        for entry in result["comparisons"]:
-            for variant in ("single_phases", "ordered_phases"):
-                row = entry[variant]
-                print(f"{variant} | bonus {entry['bonus']:.2f} | {row['metrics']['accuracy']:.4f} accuracy | "
-                      f"{row['corrected']} corrected, {row['regressed']} regressed")
-        print(f"Saved: {args.output}")
-        return
-
     parser.add_argument("--phase-run", type=Path, required=True)
     parser.add_argument("--partition", choices=("validation", "test"), default="validation")
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--confidence", type=float, default=0.65)
     parser.add_argument("--bonus", type=float, default=0.2)
-    hybrid = command == "evaluate-hybrid-phases"
-    if hybrid:
-        parser.add_argument("--shots", type=int, default=10)
-        parser.add_argument("--seeds", type=int, nargs="+", default=list(range(10)))
-        parser.add_argument("--prototype-dir", type=Path, help="Optional verified cache of Kinetics prototype embeddings")
+    parser.add_argument("--shots", type=int, default=10)
+    parser.add_argument("--seeds", type=int, nargs="+", default=list(range(10)))
+    parser.add_argument("--prototype-dir", type=Path, help="Optional verified cache of Kinetics prototype embeddings")
     args = parser.parse_args(sys.argv[2:])
-    from src.phase_training import evaluate_predicted_phases
+    from src.phase_training import evaluate_hybrid_phases
 
-    prototype = ({"prototype_shots": args.shots, "prototype_seeds": args.seeds,
-                  "prototype_dir": args.prototype_dir} if hybrid else {})
-    result = evaluate_predicted_phases(args.plan_file, args.action_run, args.phase_run, args.evidence_file,
-                                       args.output, partition=args.partition, batch_size=args.batch_size,
-                                       confidence=args.confidence, bonus=args.bonus,
-                                       history_seconds=args.history_seconds, rgb_dir=args.rgb_dir, **prototype)
+    result = evaluate_hybrid_phases(
+        args.plan_file, args.action_run, args.phase_run, args.evidence_file, args.output,
+        partition=args.partition, batch_size=args.batch_size, confidence=args.confidence, bonus=args.bonus,
+        history_seconds=args.history_seconds, rgb_dir=args.rgb_dir, prototype_shots=args.shots,
+        prototype_seeds=args.seeds, prototype_dir=args.prototype_dir,
+    )
     video = result["video"]
-    if hybrid:
-        video = {key: row["mean"] for key, row in video.items()}
-    print(f"Video | {video['accuracy']:.4f} accuracy | {video['macro_f1']:.4f} Macro-F1")
+    print(f"Video | {video['accuracy']['mean']:.4f} accuracy | {video['macro_f1']['mean']:.4f} Macro-F1")
     for variant in ("single_phases", "ordered_phases"):
         row = result[variant]
-        metrics = {key: value["mean"] for key, value in row["metrics"].items()} if hybrid else row["metrics"]
-        print(f"{variant} | {metrics['accuracy']:.4f} accuracy | "
-              f"{metrics['macro_f1']:.4f} Macro-F1 | {row['corrected']} corrected, {row['regressed']} regressed")
+        metrics = row["metrics"]
+        print(f"{variant} | {metrics['accuracy']['mean']:.4f} accuracy | "
+              f"{metrics['macro_f1']['mean']:.4f} Macro-F1 | {row['corrected']} corrected, {row['regressed']} regressed")
     print(f"Saved: {args.output}")
 
 
@@ -398,71 +323,6 @@ def prepare_reassemble_main():
     plan = prepare_reassemble(args.dataset_root, args.plan_file, args.exclude_overlaps, CAMERA)
     print(f"Saved: {args.plan_file} ({len(plan['split']['train'])} train, "
           f"{len(plan['split']['test'])} test, {len(plan['excluded'])} excluded)")
-
-
-def evaluate_knowrob_main():
-    '''Evaluate KnowRob evidence over saved visual validation predictions.'''
-    from src.knowrob_experiment import evaluate_knowrob
-
-    parser = argparse.ArgumentParser(description="Evaluate visual predictions reranked by KnowRob")
-    parser.add_argument("--experiment-dir", type=Path, required=True)
-    parser.add_argument("--evidence-file", type=Path, required=True)
-    parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--bonus", type=float, default=0.02,
-                        help="Score added to a candidate supported by KnowRob")
-    args = parser.parse_args(sys.argv[2:])
-    summary = evaluate_knowrob(args.experiment_dir, args.evidence_file, args.output_dir, args.bonus)
-    print("Visual metrics:", summary["visual_metrics"])
-    print("KnowRob metrics:", summary["metrics"])
-    print("Changes across seeds:", summary["changes_across_seeds"])
-    print("Saved:", args.output_dir / "summary.json")
-
-
-def trace_knowrob_main():
-    '''Show which KnowRob evidence applies to fine-tuned predictions.'''
-    from src.knowrob_experiment import trace_finetuned_predictions
-
-    parser = argparse.ArgumentParser(description="Trace KnowRob evidence on fine-tuned validation clips")
-    parser.add_argument("--run-dir", type=Path, required=True)
-    parser.add_argument("--evidence-file", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--clip-id", nargs="+", help="Trace these clips instead of all of validation")
-    parser.add_argument("--context-file", type=Path, help="Predictions for missing validation predecessors")
-    parser.add_argument("--bonus", type=float, default=0.02)
-    args = parser.parse_args(sys.argv[2:])
-    if args.clip_id is None and args.context_file is None:
-        parser.error("provide --clip-id for a sample or --context-file for full validation")
-    report = trace_finetuned_predictions(args.run_dir, args.evidence_file, args.output,
-                                         args.clip_id, args.bonus, args.context_file)
-    print(f"Checkpoint epoch {report['checkpoint_epoch']} | bonus {report['bonus']} | "
-          f"{len(report['predictions'])} validation clips")
-    for row in report["predictions"] if args.clip_id else []:
-        print(f"{row['clip_id']} | previous {row['previous_visual_action'] or 'unknown'} | "
-              f"top-1 {row['visual_top1']} -> {row['predicted_activity']} | label {row['ground_truth']}")
-        supported = [candidate for candidate in row["candidates"] if candidate["knowrob_query"]]
-        for candidate in supported:
-            print(f"  {candidate['knowrob_query']} | "
-                  f"{candidate['visual_score']:.4f} -> {candidate['score']:.4f}")
-        if not supported:
-            print("  No matching KnowRob evidence")
-    print("Saved", args.output)
-
-
-def compare_knowrob_main():
-    '''Measure the effect of KnowRob on paired fine-tuned rankings.'''
-    from src.knowrob_experiment import compare_knowrob_rankings
-
-    parser = argparse.ArgumentParser(description="Compare the visual and KnowRob validation rankings")
-    parser.add_argument("--rankings-file", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
-    args = parser.parse_args(sys.argv[2:])
-    result = compare_knowrob_rankings(args.rankings_file, args.output)
-    for label, key in (("Visual", "visual_metrics"), ("KnowRob", "knowrob_metrics")):
-        metrics = result[key]
-        class_f1 = " | ".join(f"{action} F1 {score:.2%}" for action, score in metrics["f1_by_class"].items())
-        print(f"{label} | Macro-F1 {metrics['macro_f1']:.2%} | {class_f1}")
-    print("Top-1 changes:", result["changes"])
-    print("Saved", args.output)
 
 
 def experiment_main():
