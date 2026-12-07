@@ -5,10 +5,10 @@ import unittest
 
 import numpy as np
 
-from src.batch import write_json
-from src.evaluation import classification_metrics
-from src.experiment import prepare_experiment, evaluate_experiment
-from src.splitting import DEFAULT_CLASSES, create_split, select_support, validate_split
+from src.common.artifacts import write_json
+from src.common.evaluation import classification_metrics
+from src.datasets.reassemble.experiment import prepare_experiment, evaluate_experiment
+from src.datasets.reassemble.splitting import DEFAULT_CLASSES, create_split, select_support, validate_split
 
 
 class FewShotTests(unittest.TestCase):

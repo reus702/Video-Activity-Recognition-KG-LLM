@@ -6,21 +6,13 @@ from pathlib import Path
 import h5py
 import numpy as np
 
-from src.batch import source_identity, write_json
-from src.experiment import file_digest
-from src.knowrob_queries import PHASES
-from src.wrist_rgb import load_wrist_clips
+from src.common.artifacts import file_digest, source_identity, write_json
+from src.datasets.reassemble.knowledge import PHASES
+from src.datasets.reassemble.phase_evaluation import sampled_cells
+from src.datasets.reassemble.wrist_rgb import load_wrist_clips
 
 
 DEVELOPMENT_PARTITIONS = ("support", "validation")
-
-
-def sampled_cells(clip):
-    """Align the two R(2+1)D temporal features with two groups of eight RGB samples."""
-    times = clip["original_frame_times"]
-    if len(times) != 16 or not all(map(math.isfinite, times)) or any(a >= b for a, b in zip(times, times[1:])):
-        raise ValueError(f"Expected 16 increasing RGB sample timestamps for {clip['clip_id']}")
-    return times[:8], times[8:]
 
 
 def read_phases(path, original_camera_times):

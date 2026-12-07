@@ -10,26 +10,15 @@ from torch import nn
 from torch.utils.data import DataLoader, Dataset
 from torchvision.models.video import r2plus1d_18
 
-from src.batch import write_json
-from src.evaluation import classification_metrics
-from src.experiment import file_digest
-from src.feature_extraction import VIDEO_WEIGHTS, preprocess_frames
-from src.inspection import load_embedding
-from src.prototype_classifier import PrototypeClassifier
-from src.splitting import select_support
-from src.video_processing import read_sampled_frames
-
-
-def print_progress(stage, completed, total, started, every=50):
-    '''Report the first item, regular milestones and the end of each stage.'''
-    if completed != 1 and completed != total and completed % every != 0:
-        return
-    elapsed = monotonic() - started
-    fraction = completed / total
-    remaining = elapsed * (total - completed) / completed
-    print(f"{stage} {completed}/{total} ({fraction:.1%}) | "
-          f"elapsed {timedelta(seconds=round(elapsed))} | ETA {timedelta(seconds=round(remaining))}",
-          flush=True)
+from src.common.artifacts import file_digest, write_json
+from src.common.evaluation import class_score_candidates, classification_metrics
+from src.common.feature_extraction import VIDEO_WEIGHTS, preprocess_frames
+from src.datasets.reassemble.inspection import load_embedding
+from src.common.prototype_classifier import PrototypeClassifier
+from src.common.progress import print_progress
+from src.common.training import train_classification_epoch
+from src.datasets.reassemble.splitting import select_support
+from src.common.video_processing import read_sampled_frames
 
 
 def load_training_clips(plan, partitions=("support", "validation")):
@@ -143,10 +132,8 @@ def rank_predictions(clips, scores, classes):
     '''Attach a ranked list of class scores to each source window.'''
     predictions = []
     for clip, probabilities in zip(clips, scores, strict=True):
-        ranking = np.argsort(-probabilities, kind="stable")
-        predictions.append({**clip, "predicted_activity": classes[ranking[0]],
-                            "candidates": [{"action": classes[index], "score": float(probabilities[index])}
-                                           for index in ranking]})
+        candidates = class_score_candidates(probabilities, classes)
+        predictions.append({**clip, "predicted_activity": candidates[0]["action"], "candidates": candidates})
     return predictions
 
 
@@ -227,18 +214,8 @@ def train_visual(plan_path, output_dir, train_shots=32, validation_shots=16, epo
         model.eval()  # Keep frozen backbone batch-normalization statistics unchanged.
         model.layer4.train()
         model.fc.train()
-        loss = 0.0
-        started = monotonic()
-        for step, (frames, labels) in enumerate(train_loader, start=1):
-            optimizer.zero_grad(set_to_none=True)
-            step_loss = criterion(model(frames.to(device)), labels.to(device))
-            if not torch.isfinite(step_loss):
-                raise ValueError("Training loss is nonfinite")
-            step_loss.backward()
-            optimizer.step()
-            loss += step_loss.item() * len(labels)
-            print_progress(f"{stage} | training batch", step, len(train_loader), started)
-        training_loss = loss / len(training)
+        training_loss = train_classification_epoch(model, train_loader, len(train_loader), criterion,
+                                                   optimizer, device, f"{stage} | training batch")
         validation_loss, metrics, predictions = validate_model(
             model, validation_loader, criterion, classes, device, stage=f"{stage} | validation")
         write_json(output_dir / f"epoch_{epoch:02d}.json", {

@@ -1,31 +1,19 @@
-import hashlib
 import json
 from pathlib import Path
 import platform
 
 import numpy as np
 
-from src.batch import write_json
-from src.evaluation import aggregate_f1_by_class, aggregate_metrics, classification_metrics
-from src.inspection import load_embedding, load_recordings
-from src.prototype_classifier import PrototypeClassifier
-from src.reassemble import load_reassemble_plan
-from src.splitting import create_split, select_support, split_with_fixed_test, validate_split
+from src.common.artifacts import file_digest, write_json
+from src.common.evaluation import aggregate_f1_by_class, aggregate_metrics, classification_metrics
+from src.datasets.reassemble.inspection import load_embedding, load_recordings
+from src.common.prototype_classifier import PrototypeClassifier
+from src.datasets.reassemble.dataset_plan import load_reassemble_plan
+from src.datasets.reassemble.splitting import create_split, select_support, split_with_fixed_test, validate_split
 
 
 RAW_SUPPORT_MEAN = "mean_raw_embeddings_then_cosine"
 NORMALIZED_SUPPORT_MEAN = "mean_l2_normalized_embeddings_then_cosine"
-
-
-def file_digest(path):
-    '''
-    Hash file contents to detect changes after experiment preparation.
-    '''
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def build_catalog(data_dir, classes, recording_names=None):

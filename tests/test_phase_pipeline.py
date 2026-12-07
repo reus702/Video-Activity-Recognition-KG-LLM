@@ -4,12 +4,13 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from src.batch import write_json
-from src.experiment import file_digest
-from src.feature_extraction import VIDEO_WEIGHTS
-from src.phase_data import annotated_cells
-from src.phase_evaluation import collect_phase_support, rerank_phases
-from src.wrist_prototypes import load_prototype_embeddings
+from src.common.artifacts import write_json
+from src.common.artifacts import file_digest
+from src.common.feature_extraction import VIDEO_WEIGHTS
+from src.datasets.reassemble.phase_data import annotated_cells
+from src.common.phase_rules import rerank_phases
+from src.datasets.reassemble.phase_evaluation import collect_phase_support, compare_phase_rankings
+from src.datasets.reassemble.wrist_prototypes import load_prototype_embeddings
 
 
 def clip(name, recording, start):
@@ -72,3 +73,25 @@ class PhasePipelineTests(unittest.TestCase):
                 stream.write(b"changed")
             with self.assertRaisesRegex(ValueError, "do not match"):
                 load_prototype_embeddings(directory, "plan", {"query"})
+
+    def test_paired_evaluation_accepts_other_dataset_labels(self):
+        earlier = clip("previous", "episode", 0)
+        query = {**clip("current", "episode", 3), "segment_id": "original-segment",
+                 "ground_truth": "OPEN_DRAWER",
+                 "candidates": [{"action": "CLOSE_DRAWER", "score": .62},
+                                {"action": "OPEN_DRAWER", "score": .53}]}
+        cells = {"previous": [{"ReachHandle": .8}, {}], "current": [{"PullHandle": .8}, {}]}
+        rules = {(("PullHandle",), "OPEN_DRAWER"): ["single"],
+                 (("ReachHandle", "PullHandle"), "OPEN_DRAWER"): ["ordered"]}
+        classes = ("OPEN_DRAWER", "CLOSE_DRAWER")
+        timeline = [earlier, query]
+        result = compare_phase_rankings({5: [query], 7: [query]}, timeline, cells, classes, rules, .2, 6)
+        self.assertEqual(result["prediction_seed"], 5)
+        self.assertEqual(result["video"]["accuracy"]["mean"], 0)
+        self.assertEqual(result["single_phases"]["corrected"], 0)
+        self.assertEqual(result["ordered_phases"]["corrected"], 2)
+        prediction = result["predictions"][0]
+        self.assertEqual(prediction["segment_id"], "original-segment")
+        self.assertEqual(prediction["candidates"][0]["phase_evidence"]["queries"], ["ordered"])
+        with self.assertRaisesRegex(ValueError, "same distinct clips and labels"):
+            compare_phase_rankings({5: [query], 7: []}, timeline, cells, classes, rules, .2, 6)

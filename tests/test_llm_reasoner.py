@@ -5,11 +5,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from src.batch import write_json
-from src.evaluation import classification_metrics
-from src.knowrob_queries import ACTIONS
-from src.llm_reasoner import MODEL, blocks_shared_phase_override, build_input, can_change_with_guard, checked_decision
-from src.llm_reasoner import compare_shared_phase_guard, replay_reasoner
+from src.common.artifacts import write_json
+from src.common.evaluation import classification_metrics
+from src.datasets.reassemble.knowledge import ACTIONS
+from src.datasets.reassemble.llm_reasoner import MODEL, blocks_shared_phase_override, build_input, can_change_with_guard, checked_decision
+from src.datasets.reassemble.llm_reasoner import compare_shared_phase_guard, replay_reasoner
 
 
 def review_row(index, truth="PLACE"):
@@ -110,7 +110,7 @@ class LLMReasonerTests(unittest.TestCase):
             path = Path(temporary)
             source = path / "baseline.json"
             write_json(source, report)
-            with patch("src.llm_reasoner._request") as network:
+            with patch("src.datasets.reassemble.llm_reasoner._request") as network:
                 preview = replay_reasoner(source, path / "preview.json", dry_run=True)
                 network.assert_not_called()
                 self.assertEqual(preview["selected_count"], 1)

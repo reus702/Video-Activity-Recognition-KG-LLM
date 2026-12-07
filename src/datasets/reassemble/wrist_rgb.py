@@ -5,12 +5,12 @@ from time import monotonic
 import torch
 from torch import nn
 from torch.utils.data import DataLoader
-from torchvision.models.video import r2plus1d_18
 
-from src.experiment import file_digest
-from src.feature_extraction import VIDEO_WEIGHTS, VideoFeatureExtractor
-from src.knowrob_queries import ACTIONS
-from src.video_training import SavedVideoClips, load_training_clips, print_progress
+from src.common.artifacts import file_digest
+from src.common.feature_extraction import VIDEO_WEIGHTS, VideoFeatureExtractor, checkpoint_video_model
+from src.common.progress import print_progress
+from src.datasets.reassemble.knowledge import ACTIONS
+from src.datasets.reassemble.video_training import SavedVideoClips, load_training_clips
 
 
 def load_wrist_clips(plan_path, partitions, rgb_dir=None):
@@ -53,9 +53,7 @@ def load_action_encoder(run_dir, plan_path, plan, device):
     checkpoint = torch.load(path, map_location="cpu", weights_only=True)
     if checkpoint["classes"] != classes or checkpoint["epoch"] != summary["best_epoch"]:
         raise ValueError("Action checkpoint does not match the action run")
-    encoder = r2plus1d_18(weights=None)
-    encoder.fc = nn.Linear(encoder.fc.in_features, len(classes))
-    encoder.load_state_dict(checkpoint["model_state_dict"])
+    encoder = checkpoint_video_model(checkpoint["model_state_dict"], len(classes))
     feature_dim = encoder.fc.in_features
     encoder.fc = nn.Unflatten(1, (feature_dim, -1))
     # Preserve the final feature map's temporal axis while pooling over space.

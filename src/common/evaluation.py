@@ -1,6 +1,12 @@
 import numpy as np
 
 
+def class_score_candidates(scores, classes):
+    """Rank the scores for a single example, preserving class order on ties."""
+    return [{"action": classes[index], "score": float(scores[index])}
+            for index in np.argsort(-scores, kind="stable")]
+
+
 def classification_metrics(predictions, classes):
     '''
     Compute window-level metrics with a fixed class order and zero F1 for absent classes.

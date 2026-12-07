@@ -2,13 +2,12 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from src.batch import source_identity, write_json
-from src.dataset import extract_video
-from src.experiment import file_digest
-from src.labeling import label_clips, load_annotations, validate_video
-from src.reassemble import recording_paths, validate_official_split
-from src.splitting import validate_split
-from src.video_processing import iter_clip_metadata
+from src.common.artifacts import file_digest, source_identity, write_json
+from src.datasets.reassemble.dataset import extract_video
+from src.datasets.reassemble.labeling import label_clips, load_annotations, validate_video
+from src.datasets.reassemble.dataset_plan import recording_paths, validate_official_split
+from src.datasets.reassemble.splitting import validate_split
+from src.common.video_processing import iter_clip_metadata
 
 
 RGB_CAMERAS = ("hama1", "hama2", "hand")

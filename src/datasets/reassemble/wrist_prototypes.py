@@ -3,11 +3,11 @@ from pathlib import Path
 
 import numpy as np
 
-from src.experiment import file_digest
-from src.feature_extraction import VIDEO_WEIGHTS
-from src.prototype_classifier import PrototypeClassifier
-from src.splitting import select_support
-from src.wrist_rgb import encode_wrist, frozen_wrist_encoder, load_wrist_clips
+from src.common.artifacts import file_digest
+from src.common.feature_extraction import VIDEO_WEIGHTS
+from src.common.prototype_classifier import PrototypeClassifier
+from src.datasets.reassemble.splitting import select_support
+from src.datasets.reassemble.wrist_rgb import encode_wrist, frozen_wrist_encoder, load_wrist_clips
 
 
 def load_prototype_embeddings(directory, plan_sha256, clip_ids):

@@ -8,10 +8,10 @@ from time import monotonic
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
-from src.batch import write_json
-from src.evaluation import classification_metrics
-from src.experiment import file_digest
-from src.knowrob_queries import ACTIONS, PHASES
+from src.common.artifacts import write_json
+from src.common.evaluation import classification_metrics
+from src.common.artifacts import file_digest
+from src.datasets.reassemble.knowledge import ACTIONS, PHASES
 
 
 MODEL = "qwen3:4b-instruct-2507-q4_K_M"
@@ -99,7 +99,8 @@ def build_input(row, history_seconds, *, matches=(), rules=None):
 
 def load_cached_phase_matches(cache_path, report, rules):
     """Reconstruct phase matches from the same RGB inference used by the report."""
-    from src.phase_evaluation import collect_phase_support, rerank_phases
+    from src.datasets.reassemble.phase_evaluation import collect_phase_support
+    from src.common.phase_rules import rerank_phases
 
     cache = json.loads(Path(cache_path).read_text(encoding="utf-8"))
     identity = ("partition", "phase_source", "source_plan_sha256", "action_checkpoint_sha256",
@@ -259,7 +260,7 @@ def replay_reasoner(report_path, output_path, *, partition="validation", model=M
         raise ValueError("Use a hybrid variant 4 report from the requested partition with RGB phase predictions")
     rules = None
     if phase_rules_path is not None:
-        from src.phase_evaluation import load_phase_rules
+        from src.datasets.reassemble.phase_evaluation import load_phase_rules
 
         rules_digest = file_digest(phase_rules_path)
         if rules_digest != report.get("phase_rules_sha256"):

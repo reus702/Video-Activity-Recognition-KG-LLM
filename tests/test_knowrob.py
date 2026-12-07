@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import call, patch
 
-from src.knowrob_queries import ONTOLOGY, PHASE_ONTOLOGY, phase_ontology_digest, query_phase_rules
+from src.datasets.reassemble.knowledge import ONTOLOGY, PHASE_ONTOLOGY, phase_ontology_digest, query_phase_rules
 
 
 class KnowRobTests(unittest.TestCase):
@@ -53,7 +53,7 @@ class KnowRobTests(unittest.TestCase):
         with (patch.dict(sys.modules, {"knowrob": binding}),
               patch.object(sys, "getdlopenflags", return_value=2, create=True),
               patch.object(sys, "setdlopenflags", create=True) as set_dlopen_flags,
-              patch("src.knowrob_queries.os.RTLD_GLOBAL", 256, create=True)):
+              patch("src.common.knowrob.os.RTLD_GLOBAL", 256, create=True)):
             evidence = query_phase_rules()
         self.assertEqual(set_dlopen_flags.call_args_list, [call(258), call(2)])
         self.assertTrue(positive <= set(queries))

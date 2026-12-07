@@ -824,3 +824,216 @@ See `docs/FEW_SHOT_BASELINE.md` for both PowerShell commands.
   and `outputs/phase_pilot_20261129/llm_cleanup_test_preflight_20261204_155628.json`.
   The [thesis summary](PIPELINE_TESI.md) documents the selected pipeline,
   the experimental findings and their artifacts.
+
+## Preparation for evaluation on another dataset — 2026-12-05
+
+- The existing hybrid command now calls a shared comparison function in
+  `src/phase_evaluation.py`. It receives a prepared clip timeline, RGB
+  rankings by support seed, predicted phase scores, a class list and
+  exported rules. The same function scores RGB alone, single-phase rules
+  and ordered-phase rules. It checks that all seeds evaluate the same
+  distinct clips with the same recording IDs, segment IDs and labels.
+- Reproduced all ten REASSEMBLE validation-seed metrics from the saved
+  embeddings and phase scores. All 2,589 detailed rankings and their rule
+  evidence matched the saved report. All 31 unit tests passed, including
+  a synthetic check with a different vocabulary.
+- A second dataset run needs the actual RGB files and annotation sample
+  before a dataset reader and mapping can be defined. The official Leeds
+  Robotic Commands documentation lists scene-level text descriptions.
+  ATLAS Dione lists timestamped actions and distributes files by request.
+  No external dataset score has been measured.
+
+## Baxter archive audit — 2026-12-05
+
+- Read all 204 scene archives in `E:/Baxter` in place. The archive is
+  Leeds Robotic Commands. Each of the four RGB views and the robot-state
+  stream has the same 17,373 indexed samples. Individual scenes have
+  22–362 samples. A smoke run passed 16 external-camera JPEGs through the
+  existing frozen R(2+1)D-18 encoder and produced a finite 512-value vector.
+- The only annotation file in each scene is
+  `annotation/natural_language_commands.txt`. The local copy contains
+  1,010 nonempty descriptions and scene 165's file is empty. The text
+  describes the scene without action or phase boundaries and can mix
+  descriptions of different parts of a single demonstration. For example,
+  the scene-204 command describes placing, while the inspected frames
+  also show the initial pickup.
+- Robot-state files contain timestamps, end-effector pose and gripper
+  values. Timestamps never decreased, but 760 adjacent pairs shared the
+  same timestamp across 85 scenes. RGB/state filename indices match.
+  Camera exposure times were not independently verified. In scenes 1,
+  101 and 204, gripper changes and vertical motion were visible in the
+  telemetry and can guide frame-level annotation.
+- The proposed closest replication is a small set of manually verified
+  macroaction and phase intervals by frame index. Use the Kinect RGB view
+  as the initial candidate based on the spot check, split by scene, and
+  compare the RGB prototype baseline with the same RGB rankings plus
+  KnowRob. Use telemetry to guide annotation and RGB to predict phases
+  during evaluation. No Baxter training, ranking evaluation or cross-dataset
+  accuracy was run.
+
+## Baxter-UR5 exploratory-behavior dataset audit — 2026-12-06
+
+- The new SSD file `E:/Baxter Dataset.zip` contains the Baxter recordings
+  for the Baxter–UR5 95-Objects study (Tatiya, Francis and Sinapov, arXiv
+  2209.06890). The 67.45 GB ZIP holds a directly readable example,
+  `baxter_blue-buttons-50g`, and the two consecutive pieces `.aa` and
+  `.ab` of the main tar.gz. Read the example and streamed the first six
+  complete object groups in the tar, without unpacking the full archive.
+  The example object also occurs inside the tar.
+- Labels are encoded in paths grouped by object, trial and behavior.
+  The six sampled object groups had five recordings for each of the
+  eight behaviors. In these groups, each seven-behavior trial folder
+  contained `look`, `grasp`, `pick`, `hold`, `shake`, `lower` and
+  `drop`, and `push-fast` was recorded in its own five trial folders.
+  Head RGB for `look` consisted of five JPEGs. The other seven behaviors
+  included head and left-wrist RGB MP4/JPEG, depth, point clouds, audio
+  and robot-state JSON. JPEG filenames encode timestamps. The observed
+  head/wrist start-time offsets differed across sessions, so alignment
+  needs separate verification before fusing views.
+- Verified eight existing-encoder forwards using 16 real frames each
+  from both cameras and four behaviors. All produced finite
+  512-dimensional embeddings. The head view showed the gripper and the
+  object's vertical movement clearly in the inspected clips.
+- The folder names provide isolated-behavior labels and recorded clip
+  boundaries. No finer intervals within those clips or independent
+  macroaction labels were found in the inspected data. A direct RGB
+  prototype experiment can classify the seven motion behaviors with
+  held-out objects and whole trials kept intact. A variant-4 comparison
+  could use protocol-derived macroactions such as grasp-plus-lift and
+  lower-plus-drop. At evaluation, evidence must come from RGB
+  predictions independently of folder names, true order and script position.
+  No training or recognition metric was run.
+
+## Baxter-UR5 RGB prototype pilot — 2026-12-06
+
+- Streamed the first 12 complete object groups in archive order. They are
+  all blue container variants and contributed 420 clips, five per object
+  and motion class. Used the head RGB view and one 512-dimensional
+  embedding per presegmented clip from 16 sampled frames with frozen
+  Kinetics R(2+1)D-18. Classes were `grasp`, `pick`, `hold`, `shake`,
+  `lower`, `drop` and `push-fast`.
+- Fixed a disjoint object split of 7 support, 2 validation and 3 test
+  objects using split seed 42. Each of the 10 support seeds used 10 clips
+  per class to build raw-mean cosine prototypes. The 70 validation clips
+  gave mean Accuracy 98.57%, Macro-F1 98.57% and Top-3 Accuracy 99.00%.
+  The 105 test clips gave 97.81%, 97.77% and 99.52%, respectively. All test
+  errors came from the true class `lower` (91.67% mean F1), most often
+  predicted as `pick` or `drop`. These scores describe classification
+  of presegmented behavior clips on this pilot subset.
+- A post-hoc duration-only control, fitted on the same support selections
+  using the nearest class median clip duration, averaged 49.14% test
+  accuracy. It was diagnostic and did not change the RGB run.
+- Independently verified disjoint object IDs, saved embeddings and
+  provenance, prototypes, every ranking, and per-seed confusion counts
+  and metrics. The experiment is in
+  `outputs/baxter_rgb_pilot_20261206_141314/`, with `result.json`,
+  `embeddings.npz`, `clips.json`, `avanzamento.log` and `run.py`.
+
+## Baxter object, sequence and telemetry audit — 2026-12-06
+
+- Streamed both nested archive parts and indexed the entire Baxter
+  release. All 95 object variants have exactly five clips for each of the
+  eight behaviors, totaling 3,800 clips in 950 trial folders. Using
+  head-camera timestamps, 474 of the 475 multi-clip trials follow the
+  expected sequence ending in `shake → lower → drop`. One trial has
+  overlapping lower and drop clips. Push occurs in 475 independent trials.
+- Among the 474 observed `shake → lower` transitions, 332 have a positive
+  gap of at most 6 s. The median is 5.67 s. The other proposed macroaction
+  pairs `grasp → pick` and `lower → drop` always fit within 6 s when
+  observed in that order. The sample telemetry verifies gripper opening
+  in 30/30 drop clips and downward displacement above 2 cm in 29/30
+  lower clips. One held-out lower clip hardly moves and was repeatedly
+  misclassified by the RGB pilot.
+- A protocol-only replay learned successor associations on support
+  trials and used the previous RGB prediction on test, with current RGB
+  as fallback. Across the ten existing seeds, mean accuracy was 98.67%
+  versus 97.81% RGB, with 2.3 corrections and 1.4 regressions per seed.
+  This is a protocol diagnostic on existing presegmented clips. The
+  proposed phase-based KG adaptation has not been evaluated.
+- The [Baxter analysis](BAXTER_KG_ANALYSIS.md) records the data findings
+  and how to adapt the REASSEMBLE comparison. Audit outputs are under
+  `outputs/baxter_relations_20261206_153538/`.
+
+## Baxter behavior ontology and acoustic drop pilot — 2026-12-06
+
+- Added a Baxter-specific ontology with 10 single-observation and 9
+  ordered associations for the eight exploratory behaviors. The local
+  KnowRob 2 installation under WSL confirmed all 19 associations.
+  The new evaluation uses the acoustic association only. The visual
+  observations and their ordered associations need a source of
+  predicted phases to be evaluated on Baxter.
+- Streamed 420 WAVs from the SSD archive. The clip-level acoustic
+  detector was fitted on 245 support clips and calibrated on 70
+  validation clips. The 105 test clips use separate object IDs and
+  correspond to the existing seven-class RGB pilot.
+- On validation the detector found 8/10 drops with no false positives.
+  On test it found 11/15 drops with no false positives across 90 other
+  clips (84.62% binary F1). The transients have timestamps relative to
+  their WAV files. There is no annotated impact timestamp.
+- The validation scores were identical for all tested audio bonuses,
+  so the smaller-bonus tie rule selected zero. Test accuracy of RGB
+  and RGB with the acoustic rule was 97.81%. Test Macro-F1 was 97.77%
+  for both. The visual pilot already identifies all test drops.
+- Reproduced the comparison with the live KnowRob export and direct
+  ontology reading. Metrics and predictions matched. Artifacts are in
+  `outputs/baxter_audio_kg_20261206_183913/` with `phase_rules.json`,
+  `audio_features.json` and `result.json`. See
+  [Baxter and KnowRob](BAXTER_KG_ANALYSIS.md) for all rules and the
+  `evaluate-baxter-audio` command.
+
+## Dataset modules and Baxter multimodal comparison — 2026-12-07
+
+- Dataset code and ontologies live in `src/datasets/reassemble/` and
+  `src/datasets/baxter/`. The shared encoder, classifiers, training loop,
+  metric calculation, rule matching, artifact helpers and optional YOLO
+  adapter live in `src/common/`. `main.py reassemble` and `main.py baxter`
+  dispatch through the dataset command registry. Existing flat CLI
+  commands and the KnowRob export entry point still work.
+- Baxter now has commands to recreate the RGB pilot directly from the
+  original archive, cache the exact selected frames and original robot
+  state, extract YOLO observations, compare encoder initializations and
+  evaluate the progressive ablation. Artifact IDs and object splits
+  remain paired across components.
+- The Baxter test covers seven behaviors and 105 clips from three held-out
+  object variants. With ten 10-shot support selections, RGB accuracy and
+  Macro-F1 were 97.81% and 97.77%. Single KnowRob associations derived
+  from robot telemetry raised both to 99.05%, with 13 corrections across
+  1,050 seed-clip decisions and no regressions. Lower F1 rose from
+  91.67% to 96.55%. These rules use only local clip telemetry, while the
+  REASSEMBLE phase head uses RGB.
+- Validation selected no incremental bonus from ordered rules, YOLO or
+  audio after the single rules reached 100% validation Macro-F1. The
+  positive-bonus sensitivity controls also left the test rankings'
+  top decisions unchanged. YOLO11n COCO processed 3,360 frames, with
+  three vessel detections in one test clip. Audio detected 11/15 drops
+  with no false positives among 90 other test clips.
+- Frozen Kinetics and REASSEMBLE-hand prototype Macro-F1 were 97.77% and
+  91.96% on Baxter test. With the same layer4 and new-head fine-tuning
+  protocol over three seeds, their test Macro-F1 was 99.68% and 99.36%.
+  The fine-tuning comparison used RGB only. Checkpoints were selected
+  on validation, where REASSEMBLE's adapted encoder averaged 99.05%
+  versus 98.57% for Kinetics.
+- Reports and model artifacts are under `outputs/baxter_comparison_20261207/`.
+  The [Baxter comparison](BAXTER_COMPARISON.md) contains the tables,
+  limitations and reproducible commands.
+- All 36 software tests passed. The modular REASSEMBLE hybrid command
+  reproduced the complete ten-seed validation report bit for bit in
+  parsed JSON. The Qwen test dry run reproduced the 708-request count.
+  The modular Baxter pilot reproduced its clip manifest, support IDs and
+  RGB rankings from the SSD. A second KnowRob export matched all 19
+  associations and the new ablation and seed-0 training matched the
+  saved results.
+
+## Baxter RGB temporal input diagnostic — 2026-12-07
+
+- Re-encoded the 420 pilot clips with frozen Kinetics weights. With the
+  same ten labeled support selections, chronological 16-frame inputs
+  reproduced 97.81% test accuracy. Repeating only the central frame in
+  both support and queries gave 94.67%. Reversing queries against
+  chronological support gave 96.57%. Reversing both support and queries
+  gave 97.90%.
+- SHA-256 checks of the 6,720 sampled JPEGs found no byte-identical
+  image across splits. The single-frame result shows that visual cues
+  available in one frame already separate many of the scripted,
+  presegmented behaviors in this blue-container subset.
+  Report `outputs/baxter_comparison_20261207/rgb_motion_diagnostic_20261207.json`.

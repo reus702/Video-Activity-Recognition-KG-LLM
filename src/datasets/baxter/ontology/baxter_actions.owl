@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+         xmlns:owl="http://www.w3.org/2002/07/owl#"
+         xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#"
+         xmlns:baxter="https://example.org/baxter/actions#">
+  <owl:Ontology rdf:about="https://example.org/baxter/actions"/>
+  <owl:Class rdf:about="https://example.org/baxter/actions#Action"/>
+  <owl:Class rdf:about="https://example.org/baxter/actions#Observation"/>
+  <owl:Class rdf:about="https://example.org/baxter/actions#OrderedPattern"/>
+  <owl:ObjectProperty rdf:about="https://example.org/baxter/actions#phaseSupportsAction"/>
+  <owl:ObjectProperty rdf:about="https://example.org/baxter/actions#earlierPhase"/>
+  <owl:ObjectProperty rdf:about="https://example.org/baxter/actions#laterPhase"/>
+  <owl:ObjectProperty rdf:about="https://example.org/baxter/actions#patternSupportsAction"/>
+
+  <baxter:Action rdf:about="https://example.org/baxter/actions#look">
+    <rdfs:label>look</rdfs:label>
+  </baxter:Action>
+  <baxter:Action rdf:about="https://example.org/baxter/actions#grasp">
+    <rdfs:label>grasp</rdfs:label>
+  </baxter:Action>
+  <baxter:Action rdf:about="https://example.org/baxter/actions#pick">
+    <rdfs:label>pick</rdfs:label>
+  </baxter:Action>
+  <baxter:Action rdf:about="https://example.org/baxter/actions#hold">
+    <rdfs:label>hold</rdfs:label>
+  </baxter:Action>
+  <baxter:Action rdf:about="https://example.org/baxter/actions#shake">
+    <rdfs:label>shake</rdfs:label>
+  </baxter:Action>
+  <baxter:Action rdf:about="https://example.org/baxter/actions#lower">
+    <rdfs:label>lower</rdfs:label>
+  </baxter:Action>
+  <baxter:Action rdf:about="https://example.org/baxter/actions#drop">
+    <rdfs:label>drop</rdfs:label>
+  </baxter:Action>
+  <baxter:Action rdf:about="https://example.org/baxter/actions#pushFast">
+    <rdfs:label>push-fast</rdfs:label>
+  </baxter:Action>
+
+  <!-- These associations provide positive evidence. An absent observation carries no bonus. -->
+  <baxter:Observation rdf:about="https://example.org/baxter/actions#InspectionPause">
+    <baxter:phaseSupportsAction rdf:resource="https://example.org/baxter/actions#look"/>
+  </baxter:Observation>
+  <baxter:Observation rdf:about="https://example.org/baxter/actions#GripperClosing">
+    <baxter:phaseSupportsAction rdf:resource="https://example.org/baxter/actions#grasp"/>
+  </baxter:Observation>
+  <baxter:Observation rdf:about="https://example.org/baxter/actions#HeldObjectRising">
+    <baxter:phaseSupportsAction rdf:resource="https://example.org/baxter/actions#pick"/>
+  </baxter:Observation>
+  <baxter:Observation rdf:about="https://example.org/baxter/actions#StableHeldObject">
+    <baxter:phaseSupportsAction rdf:resource="https://example.org/baxter/actions#hold"/>
+  </baxter:Observation>
+  <baxter:Observation rdf:about="https://example.org/baxter/actions#OscillatingHeldObject">
+    <baxter:phaseSupportsAction rdf:resource="https://example.org/baxter/actions#shake"/>
+  </baxter:Observation>
+  <baxter:Observation rdf:about="https://example.org/baxter/actions#HeldObjectDescending">
+    <baxter:phaseSupportsAction rdf:resource="https://example.org/baxter/actions#lower"/>
+  </baxter:Observation>
+  <baxter:Observation rdf:about="https://example.org/baxter/actions#GripperOpening">
+    <baxter:phaseSupportsAction rdf:resource="https://example.org/baxter/actions#drop"/>
+  </baxter:Observation>
+  <baxter:Observation rdf:about="https://example.org/baxter/actions#ObjectSeparating">
+    <baxter:phaseSupportsAction rdf:resource="https://example.org/baxter/actions#drop"/>
+  </baxter:Observation>
+  <baxter:Observation rdf:about="https://example.org/baxter/actions#DropAcousticCue">
+    <baxter:phaseSupportsAction rdf:resource="https://example.org/baxter/actions#drop"/>
+  </baxter:Observation>
+  <baxter:Observation rdf:about="https://example.org/baxter/actions#RapidLateralDisplacement">
+    <baxter:phaseSupportsAction rdf:resource="https://example.org/baxter/actions#pushFast"/>
+  </baxter:Observation>
+  <baxter:Observation rdf:about="https://example.org/baxter/actions#ApproachObject"/>
+  <baxter:Observation rdf:about="https://example.org/baxter/actions#ObjectHeld"/>
+  <baxter:Observation rdf:about="https://example.org/baxter/actions#SideContact"/>
+  <baxter:Observation rdf:about="https://example.org/baxter/actions#ViewDirectedAtObject"/>
+
+  <baxter:OrderedPattern rdf:about="https://example.org/baxter/actions#viewThenInspect">
+    <baxter:earlierPhase rdf:resource="https://example.org/baxter/actions#ViewDirectedAtObject"/>
+    <baxter:laterPhase rdf:resource="https://example.org/baxter/actions#InspectionPause"/>
+    <baxter:patternSupportsAction rdf:resource="https://example.org/baxter/actions#look"/>
+  </baxter:OrderedPattern>
+  <baxter:OrderedPattern rdf:about="https://example.org/baxter/actions#approachThenClose">
+    <baxter:earlierPhase rdf:resource="https://example.org/baxter/actions#ApproachObject"/>
+    <baxter:laterPhase rdf:resource="https://example.org/baxter/actions#GripperClosing"/>
+    <baxter:patternSupportsAction rdf:resource="https://example.org/baxter/actions#grasp"/>
+  </baxter:OrderedPattern>
+  <baxter:OrderedPattern rdf:about="https://example.org/baxter/actions#closeThenHold">
+    <baxter:earlierPhase rdf:resource="https://example.org/baxter/actions#GripperClosing"/>
+    <baxter:laterPhase rdf:resource="https://example.org/baxter/actions#ObjectHeld"/>
+    <baxter:patternSupportsAction rdf:resource="https://example.org/baxter/actions#grasp"/>
+  </baxter:OrderedPattern>
+  <baxter:OrderedPattern rdf:about="https://example.org/baxter/actions#holdThenRise">
+    <baxter:earlierPhase rdf:resource="https://example.org/baxter/actions#ObjectHeld"/>
+    <baxter:laterPhase rdf:resource="https://example.org/baxter/actions#HeldObjectRising"/>
+    <baxter:patternSupportsAction rdf:resource="https://example.org/baxter/actions#pick"/>
+  </baxter:OrderedPattern>
+  <baxter:OrderedPattern rdf:about="https://example.org/baxter/actions#riseThenStabilize">
+    <baxter:earlierPhase rdf:resource="https://example.org/baxter/actions#HeldObjectRising"/>
+    <baxter:laterPhase rdf:resource="https://example.org/baxter/actions#StableHeldObject"/>
+    <baxter:patternSupportsAction rdf:resource="https://example.org/baxter/actions#hold"/>
+  </baxter:OrderedPattern>
+  <baxter:OrderedPattern rdf:about="https://example.org/baxter/actions#holdThenOscillate">
+    <baxter:earlierPhase rdf:resource="https://example.org/baxter/actions#ObjectHeld"/>
+    <baxter:laterPhase rdf:resource="https://example.org/baxter/actions#OscillatingHeldObject"/>
+    <baxter:patternSupportsAction rdf:resource="https://example.org/baxter/actions#shake"/>
+  </baxter:OrderedPattern>
+  <baxter:OrderedPattern rdf:about="https://example.org/baxter/actions#holdThenDescend">
+    <baxter:earlierPhase rdf:resource="https://example.org/baxter/actions#ObjectHeld"/>
+    <baxter:laterPhase rdf:resource="https://example.org/baxter/actions#HeldObjectDescending"/>
+    <baxter:patternSupportsAction rdf:resource="https://example.org/baxter/actions#lower"/>
+  </baxter:OrderedPattern>
+  <baxter:OrderedPattern rdf:about="https://example.org/baxter/actions#openThenSeparate">
+    <baxter:earlierPhase rdf:resource="https://example.org/baxter/actions#GripperOpening"/>
+    <baxter:laterPhase rdf:resource="https://example.org/baxter/actions#ObjectSeparating"/>
+    <baxter:patternSupportsAction rdf:resource="https://example.org/baxter/actions#drop"/>
+  </baxter:OrderedPattern>
+  <baxter:OrderedPattern rdf:about="https://example.org/baxter/actions#contactThenDisplace">
+    <baxter:earlierPhase rdf:resource="https://example.org/baxter/actions#SideContact"/>
+    <baxter:laterPhase rdf:resource="https://example.org/baxter/actions#RapidLateralDisplacement"/>
+    <baxter:patternSupportsAction rdf:resource="https://example.org/baxter/actions#pushFast"/>
+  </baxter:OrderedPattern>
+</rdf:RDF>

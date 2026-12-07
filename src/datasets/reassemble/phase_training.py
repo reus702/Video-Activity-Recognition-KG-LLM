@@ -6,11 +6,11 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
-from src.batch import write_json
-from src.experiment import file_digest
-from src.knowrob_queries import PHASES
-from src.phase_data import DEVELOPMENT_PARTITIONS, annotated_cells, load_phase_targets
-from src.wrist_rgb import encode_wrist, load_action_encoder, load_wrist_clips, wrist_device
+from src.common.artifacts import write_json
+from src.common.artifacts import file_digest
+from src.datasets.reassemble.knowledge import PHASES
+from src.datasets.reassemble.phase_data import DEVELOPMENT_PARTITIONS, annotated_cells, load_phase_targets
+from src.datasets.reassemble.wrist_rgb import encode_wrist, load_action_encoder, load_wrist_clips, wrist_device
 
 
 def select_phase_clips(clips, recordings, per_phase, seed):
@@ -147,9 +147,8 @@ def evaluate_hybrid_phases(plan_path, action_run, phase_run, evidence_path, outp
                            partition="validation", batch_size=4, confidence=0.65, bonus=0.2,
                            history_seconds=6.0, rgb_dir=None, prototype_shots=10,
                            prototype_seeds=tuple(range(10)), prototype_dir=None):
-    from src.evaluation import aggregate_metrics, classification_metrics
-    from src.phase_evaluation import action_comparison, collect_phase_support, load_phase_rules
-    from src.wrist_prototypes import build_prototype_rankings
+    from src.datasets.reassemble.phase_evaluation import compare_phase_rankings, load_phase_rules
+    from src.datasets.reassemble.wrist_prototypes import build_prototype_rankings
 
     output_path = Path(output_path)
     if output_path.exists():
@@ -188,30 +187,12 @@ def evaluate_hybrid_phases(plan_path, action_run, phase_run, evidence_path, outp
     cells = {clip["clip_id"]: [{phase: score for phase, score in zip(PHASES, cell, strict=True)
                               if score >= confidence} for cell in probabilities]
              for clip, probabilities in zip(clips, logits.sigmoid().tolist(), strict=True)}
-    supports = collect_phase_support(clips, cells, rules, history_seconds)
     result = {"schema_version": 1, "partition": partition, "phase_source": "wrist_rgb",
               "source_plan_sha256": plan_digest, "action_checkpoint_sha256": action_digest,
               "phase_checkpoint_sha256": file_digest(phase_path), "phase_rules_sha256": file_digest(evidence_path),
-              "confidence": confidence, "bonus": bonus, "history_seconds": history_seconds}
-    by_seed = {}
-    for seed, visual in rankings.items():
-        singles, _ = action_comparison(visual, supports, classes, bonus)
-        ordered, predictions = action_comparison(visual, supports, classes, bonus, True)
-        by_seed[seed] = {"video": classification_metrics(visual, classes),
-                         "single_phases": singles, "ordered_phases": ordered}
-        if seed == prototype_seeds[0]:
-            for prediction in predictions:
-                single, sequence = supports[prediction["clip_id"]]
-                prediction["phase_rule_matches"] = {"single": single, "ordered": sequence}
-            result.update(prediction_seed=seed, predictions=predictions)
-    result.update(primary_variant="ordered_phases", macroaction_model=prototype_info, by_seed=by_seed,
-                  video=aggregate_metrics([row["video"] for row in by_seed.values()]))
-    for variant in ("single_phases", "ordered_phases"):
-        rows = [row[variant] for row in by_seed.values()]
-        result[variant] = {"metrics": aggregate_metrics([row["metrics"] for row in rows]),
-                           **{key: sum(row[key] for row in rows) for key in
-                              ("corrected", "regressed", "changed", "errors_favoring_true_action")},
-                           "rule_coverage_per_seed": rows[0]["rule_coverage"]}
+              "confidence": confidence, "bonus": bonus, "history_seconds": history_seconds,
+              "macroaction_model": prototype_info,
+              **compare_phase_rankings(rankings, clips, cells, classes, rules, bonus, history_seconds)}
     output_path.parent.mkdir(parents=True, exist_ok=True)
     write_json(output_path, result)
     return result

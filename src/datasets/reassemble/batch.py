@@ -6,17 +6,6 @@ from importlib.metadata import version
 import numpy as np
 
 
-def source_identity(path):
-    '''
-    Identify a source by name, byte size and modification time.
-    Reuse compares modification times at microsecond precision for portability.
-    This detects common changes but is not a content checksum.
-    '''
-    path = Path(path)
-    stat = path.stat()
-    return {"name": path.name, "size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
-
-
 def pipeline_config(window_sec, stride_sec, num_frames, use_yolo):
     '''
     Describe the fixed encoder, sampling settings and relevant library versions.
@@ -32,14 +21,6 @@ def pipeline_config(window_sec, stride_sec, num_frames, use_yolo):
         "versions": {name: version(name) for name in
                      ("torch", "torchvision", "numpy", "opencv-python", "h5py")}
     }
-
-
-def write_json(path, data):
-    '''
-    Write a new JSON file, refusing to replace an existing file.
-    '''
-    with Path(path).open("x") as stream:
-        json.dump(data, stream, indent=2, allow_nan=False)
 
 
 def load_completed(directory, source, config, camera):

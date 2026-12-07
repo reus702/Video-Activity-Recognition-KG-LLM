@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from src.batch import write_json
+from src.common.artifacts import write_json
 
 
 OFFICIAL_PARTITIONS = ("train", "test")
@@ -34,7 +34,7 @@ def recording_paths(raw_dir, split):
 
 def prepare_reassemble(dataset_root, plan_path, exclude_overlaps=False, camera="hama1"):
     '''Check official recordings and save the selection before running the encoder.'''
-    from src.labeling import OverlappingSegmentsError, load_annotations
+    from src.datasets.reassemble.labeling import OverlappingSegmentsError, load_annotations
 
     dataset_root = Path(dataset_root).resolve()
     plan_path = Path(plan_path)

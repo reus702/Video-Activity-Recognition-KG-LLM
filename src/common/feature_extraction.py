@@ -12,6 +12,14 @@ from torchvision.models.video import (
 VIDEO_WEIGHTS = R2Plus1D_18_Weights.KINETICS400_V1
 
 
+def checkpoint_video_model(state, class_count):
+    """Restore a supervised R(2+1)D checkpoint including its source head."""
+    model = r2plus1d_18(weights=None)
+    model.fc = nn.Linear(model.fc.in_features, class_count)
+    model.load_state_dict(state)
+    return model
+
+
 def preprocess_frames(frames, transform):
     '''Convert sampled BGR frames to the encoder's RGB input tensor.'''
     rgb_frames = [cv2.cvtColor(frame, cv2.COLOR_BGR2RGB) for frame in frames]

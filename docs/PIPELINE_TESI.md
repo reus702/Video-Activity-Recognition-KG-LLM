@@ -52,17 +52,16 @@ flowchart TD
 | Encoder con addestramento supervisionato su `hand` | Adattamento dell’ultimo blocco di R(2+1)D-18 e della testa a quattro classi su 11.310 finestre. Checkpoint scelto all’epoca 3. | **95,87%** accuracy e **96,16%** Macro-F1 su 2.589 finestre. Nella variante 4 il checkpoint fornisce le feature al ramo delle sottoazioni. |
 | Testa delle nove sottoazioni | Strato lineare multi-label con encoder congelato e loss binaria pesata. 2.218 finestre di training e 991 di validazione. Checkpoint scelto all’epoca 11 su 12. | **65,10%** Macro-F1 su 1.977 intervalli annotati, misurato a soglia 0,50. F1 da **32,21%** per `Nudge` a **80,54%** per `Grasp`. |
 
-### Macroazioni a prototipi e contributo delle regole
+### Accuracy e Macro-F1 con e senza KnowRob
 
-Media di dieci seed sugli stessi split e con gli stessi punteggi visivi di partenza. L’accuracy misura la quota di finestre classificate correttamente. Il Macro-F1 dà lo stesso peso alle quattro classi.
+Media di dieci seed sugli stessi split e con gli stessi punteggi visivi di partenza. L’accuracy misura la quota di finestre classificate correttamente. Il Macro-F1 è la media del F1 delle quattro macroazioni.
 
 | Configurazione | Accuracy validazione | Macro-F1 validazione | Accuracy test | Macro-F1 test |
 |---|---:|---:|---:|---:|
-| Solo RGB e prototipi | 55,05% | 50,52% | 52,74% | 50,02% |
-| RGB e regole su fasi singole predette | 68,92% | 63,89% | 67,34% | 63,59% |
-| **Variante 4** con fasi singole e ordinate predette | **74,73%** | **69,07%** | **74,38%** | **68,82%** |
+| **Senza KG** · RGB e prototipi | 55,05% | 50,52% | 52,74% | 50,02% |
+| **Con KG** · Variante 4, regole sulle fasi singole e ordinate predette | 74,73% | 69,07% | **74,38%** | **68,82%** |
 
-- Sul test, la variante 4 guadagna **18,81 punti** di Macro-F1 rispetto a RGB e **5,23 punti** rispetto alle fasi singole. I guadagni derivano dai valori prima dell’arrotondamento.
+- Con le sole regole sulle fasi singole si ottengono 68,92% di accuracy e 63,89% di Macro-F1 in validazione, 67,34% e 63,59% sul test.
 - Sul test, il F1 di `REMOVE` sale dal 45,83% al 78,83% rispetto a RGB. Il F1 di `PLACE` passa dal 55,31% con fasi singole al 45,30% con le sequenze. In un caso verificato, una fase `Align` predetta in precedenza si abbina a `Release` e dà un bonus a `INSERT`, che supera il `PLACE` corretto.
 - Il replay con fasi annotate forniva a KnowRob gli intervalli del dataset in validazione per misurare l’effetto delle regole in condizioni controllate. Nell’esperimento con prototipi sia per macroazioni sia per sottoazioni, il miglior Macro-F1 di validazione con regole ordinate è stato **53,72%**. I report sono `oracle_validation.json` e `hand_phase_prototype_10shot/validation_comparison.json` sotto `outputs/phase_pilot_20261129/`.
 
@@ -90,9 +89,11 @@ Il replay seleziona finestre con disaccordo tra RGB e KnowRob o con distacco tra
 | Target delle fasi | `outputs/phase_pilot_20261129/targets.json` | Intervalli annotati, registrazioni, segmenti e ID delle fasi per supporto e validazione. |
 | Testa delle fasi | `outputs/phase_pilot_20261129/phase_model_win/` | `checkpoint.pt` della testa e `summary.json` con metriche e finestre selezionate. |
 | Embedding per i prototipi | `outputs/phase_pilot_20261129/hand_prototype_10shot/` | Cache di validazione `embeddings.npz` e `embedding_manifest.json`. Gli embedding usati nel test erano stati ricalcolati dai video. |
-| Ontologia ed export | `knowledge/reassemble_phases.ttl` e `outputs/phase_pilot_20261129/phase_rules.json` | Associazioni, query KnowRob positive e impronta dell’ontologia. |
+| Ontologia ed export | `src/datasets/reassemble/ontology/reassemble_phases.ttl` e `outputs/phase_pilot_20261129/phase_rules.json` | Associazioni, query KnowRob positive e impronta dell’ontologia. |
 | Confronto RGB–KnowRob | `outputs/phase_pilot_20261129/hybrid_ordered_validation_win.json` e `hybrid_ordered_test_win.json` nella stessa cartella | Metriche, conteggi e matrici di confusione per seed. Per il seed 0 salva ranking e fasi abbinate alle regole, con bonus e tempi. |
 | Input arricchito per Qwen | `outputs/phase_pilot_20261129/hybrid_ordered_test_richer_evidence.json` | Ranking di test e migliori abbinamenti singoli e ordinati, separati per candidato. |
 | Esito del replay Qwen | `outputs/phase_pilot_20261129/llm_test_richer_evidence_guarded.json` | Input JSON per finestra, risposte verificate, citazioni, latenza e metriche. |
 
 Per riprodurre le fasi, usare `prepare-rgb`, `prepare-phases`, `train-visual`, `train-phases`, `evaluate-hybrid-phases` ed eventualmente `evaluate-llm`. I comandi PowerShell e i parametri sono nel [runbook Windows](PHASES_WINDOWS.md).
+
+Il [confronto Baxter](BAXTER_COMPARISON.md) presenta i risultati del secondo dataset. La variante REASSEMBLE ricava le fasi da RGB. Il pilota Baxter ricava gli indizi di manipolazione dalla telemetria del robot e riusa il motore delle regole in `src/common/`.

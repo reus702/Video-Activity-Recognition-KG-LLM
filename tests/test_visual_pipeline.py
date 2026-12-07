@@ -14,13 +14,13 @@ import h5py
 import numpy as np
 
 import main
-from src.batch import load_completed
-from src.dataset import extract_video
-from src.inspection import detection_rows, load_embedding, load_recordings
-from src.labeling import OverlappingSegmentsError, load_annotations
-from src.prototype_classifier import PrototypeClassifier
-from src.reassemble import load_reassemble_plan, prepare_reassemble
-from src.video_processing import iter_clip_metadata, iter_clips, read_sampled_frames
+from src.datasets.reassemble.batch import load_completed
+from src.datasets.reassemble.dataset import extract_video
+from src.datasets.reassemble.inspection import detection_rows, load_embedding, load_recordings
+from src.datasets.reassemble.labeling import OverlappingSegmentsError, load_annotations
+from src.common.prototype_classifier import PrototypeClassifier
+from src.datasets.reassemble.dataset_plan import load_reassemble_plan, prepare_reassemble
+from src.common.video_processing import iter_clip_metadata, iter_clips, read_sampled_frames
 
 
 class VisualPipelineTests(unittest.TestCase):
@@ -54,7 +54,7 @@ class VisualPipelineTests(unittest.TestCase):
         '''
         Run the batch with a fake encoder to avoid model downloads.
         '''
-        module = types.ModuleType("src.feature_extraction")
+        module = types.ModuleType("src.common.feature_extraction")
         class FakeEncoder:
             def extract(self, frames):
                 '''
@@ -63,7 +63,7 @@ class VisualPipelineTests(unittest.TestCase):
                 return np.ones(512, dtype=np.float32)
         module.VideoFeatureExtractor = FakeEncoder
         inputs = input_args or ("--raw-dir", str(self.raw))
-        with patch.dict(sys.modules, {"src.feature_extraction": module}), patch.object(
+        with patch.dict(sys.modules, {"src.common.feature_extraction": module}), patch.object(
                 sys, "argv", ["main.py", *inputs,
                               "--output-dir", str(self.root / "output")]), contextlib.redirect_stdout(io.StringIO()):
             main.main()
