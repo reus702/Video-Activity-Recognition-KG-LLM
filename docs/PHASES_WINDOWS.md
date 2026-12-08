@@ -203,6 +203,65 @@ Il comando usa il report di test arricchito con le evidenze singole e
 ordinate. Il [riepilogo per la tesi](PIPELINE_TESI.md) riporta i risultati
 verificati e i percorsi degli altri artefatti.
 
+## Classificazione offline su clip REASSEMBLE intere
+
+Il comando restituisce una predizione per segmento annotato. Il ramo
+delle macroazioni usa 16 fotogrammi distribuiti lungo l'intero segmento,
+Kinetics congelato e i dieci esempi per classe di ciascun seed già usati
+per la variante 4. La testa RGB delle sottoazioni usa le finestre da
+3 s interamente contenute nel segmento. Quando manca una finestra
+contenuta, usa i 16 fotogrammi del segmento. KnowRob abbina le fasi
+predette entro lo stesso segmento e il bonus è scelto in validazione.
+Il codice legge dagli HDF5 i confini, le etichette e i timestamp video.
+Tutte le evidenze di inferenza provengono dai fotogrammi RGB.
+
+```powershell
+$Pilot = 'outputs/phase_pilot_20261129'
+.\.venv\Scripts\python.exe -B main.py reassemble evaluate-whole-clips `
+  --plan-file outputs/visual_reassemble_hand/plan.json `
+  --raw-dir 'E:/Reassemble Dataset/data' `
+  --action-run outputs/experiments/reassemble_hand_finetune `
+  --phase-run (Join-Path $Pilot 'phase_model_win') `
+  --phase-rules (Join-Path $Pilot 'phase_rules.json') `
+  --output-dir outputs/reassemble_whole_clip_rerun
+```
+
+`result.json` riassume i risultati. `validation.json` e `test.json`
+contengono i risultati per seed e le predizioni dettagliate del primo
+seed. Il comando usa una nuova cartella per ogni esecuzione.
+
+## Confronto opzionale con la telemetria di REASSEMBLE
+
+L'export si genera da un ambiente che importa KnowRob con
+`python3 -m src.knowrob_queries --telemetry --output <file>`. Il
+confronto legge le predizioni già salvate della variante 4 e allinea
+posizione e apertura della pinza al video. Seleziona un bonus per
+azione in validazione e lo applica sul test. I report disponibili
+contengono i ranking completi per il seed 0.
+
+```powershell
+$Pilot = 'outputs/phase_pilot_20261129'
+$Telemetry = 'outputs/reassemble_telemetry_20261208'
+.\.venv\Scripts\python.exe -B main.py reassemble evaluate-telemetry `
+  --plan-file outputs/visual_reassemble_hand/plan.json `
+  --raw-dir 'E:/Reassemble Dataset/data' `
+  --validation-report (Join-Path $Pilot 'hybrid_ordered_validation_win.json') `
+  --test-report (Join-Path $Pilot 'hybrid_ordered_test_win.json') `
+  --evidence-file (Join-Path $Telemetry 'phase_rules.json') `
+  --output (Join-Path $Telemetry 'result_rerun.json')
+```
+
+Il report `result.json` del primo confronto contiene le due regole,
+i bonus selezionati, le metriche e i ranking con le evidenze temporali.
+
+Per provare anche la regola di trazione per `REMOVE`, usare un export
+generato con `python3 -m src.knowrob_queries --telemetry-remove --output <file>`.
+Nel comando precedente usare il nuovo export e un nuovo percorso di
+output. Aggiungere `--freeze-bonuses-from outputs/reassemble_telemetry_20261208/result.json`
+per riprodurre le predizioni di riferimento con `PLACE` a +0,08 e
+calibrare soltanto `REMOVE`. Il confronto eseguito è salvato in
+`outputs/reassemble_telemetry_remove_20261208/result.json`.
+
 ## Contesto da incollare nella nuova chat
 
 > Leggi AGENTS.md, docs/PROJECT_CONTEXT.md e docs/PHASES_WINDOWS.md.

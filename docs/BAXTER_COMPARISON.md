@@ -30,6 +30,122 @@ Il confronto usa le stesse predizioni RGB delle **dieci selezioni 10-shot**. I m
 
 Il miglioramento del KG riguarda un esperimento **RGB + telemetria**. Nel corrispondente esperimento REASSEMBLE gli indizi sono prodotti a partire dai fotogrammi da una testa addestrata sulle sottoazioni. I risultati Baxter riguardano il riconoscimento su clip già isolate.
 
+### Indizi predetti dal video con supervisione telemetrica
+
+La telemetria delle 245 clip di supporto fornisce sette etichette
+indipendenti per clip. Una testa lineare addestrata sugli embedding RGB
+del R(2+1)D congelato assegna un punteggio a ogni indizio. Il grafo usa
+sei associazioni singole dell'ontologia verificate da KnowRob.
+
+| Indizio | Azione sostenuta |
+|---|---|
+| `GripperClosing` | `grasp` |
+| `HeldObjectRising` | `pick` |
+| `StableHeldObject` | `hold` |
+| `OscillatingHeldObject` | `shake` |
+| `HeldObjectDescending` | `lower` |
+| `GripperOpening` | `drop` |
+
+`ObjectHeld` viene predetto ed è disponibile come prefisso nelle
+associazioni ordinate dell'ontologia. Il controllo con sensori include
+anche le cinque coppie compatibili con gli indizi estratti. Con il ramo
+video, gli indizi si riferiscono alla clip intera. Gli scarti misurati
+tra l'inizio dei due stream vanno da −17,40 a +41,28 s nello stesso
+pilota. Questi scarti e le etichette a livello di clip richiedono un
+controllo di sincronizzazione prima di stimare l'ordine degli eventi.
+
+| Configurazione | Macro-F1 validazione | Accuracy test | Macro-F1 test | Decisioni corrette o peggiorate |
+|---|---:|---:|---:|---:|
+| RGB e prototipi | 98,57% | 97,81% | 97,77% | — |
+| RGB + KG con indizi predetti da RGB | 98,71% | **98,10%** | **98,07%** | 3 / 0 |
+| RGB + KG con indizi da sensori | 100,00% | **99,05%** | **99,05%** | 13 / 0 |
+
+Il test usa 105 clip e dieci selezioni dei prototipi. La testa è unica
+e usa tutto il supporto. Su 70 clip di validazione sono stati fissati
+soglia 0,50 per gli indizi, peso 0,02 per le regole singole visive e peso
+0,04 per quelle telemetriche. La validazione ha selezionato peso zero
+per il contributo incrementale delle coppie telemetriche. La testa ha
+ottenuto **97,04% di Macro-F1** sugli indizi rispetto al riferimento dei
+sensori. Le tre correzioni corrispondono a due clip `lower`. L'F1 della
+classe passa dal 91,67% al 92,86% con il video e al 96,55% con i sensori.
+
+Su 29 clip con una direzione verticale misurata e un oggetto trattenuto,
+la testa riconosce 28 direzioni nell'ordine originale. Con i fotogrammi
+invertiti conserva 18 direzioni originali e si astiene nelle altre 11.
+Con il fotogramma centrale ripetuto si astiene in tutte le clip. Il
+controllo mostra sensibilità alla sequenza, con una capacità ancora
+insufficiente di distinguere il verso del movimento. Il prossimo
+esperimento può usare brevi intervalli sincronizzati e clip di salita e
+discesa dello stesso tipo di oggetto. Una verifica su contenitori e
+inquadrature più varie aiuterebbe a misurare la generalizzazione.
+
+```powershell
+$BaxterRgb = 'outputs/baxter_rgb_pilot_20261206_141314/result.json'
+$BaxterMedia = 'outputs/baxter_comparison_20261207/media.zip'
+$BaxterCueRun = 'outputs/baxter_visual_cues_rerun'
+.\.venv\Scripts\python.exe -B main.py baxter train-visual-cues `
+  --rgb-report $BaxterRgb --media $BaxterMedia --output-dir $BaxterCueRun `
+  --sensor-report outputs/baxter_comparison_20261207/ablation_final.json
+.\.venv\Scripts\python.exe -B main.py baxter check-visual-cue-motion `
+  --rgb-report $BaxterRgb --media $BaxterMedia `
+  --head (Join-Path $BaxterCueRun 'head.json') --output (Join-Path $BaxterCueRun 'motion_check.json')
+```
+
+Gli artefatti verificati sono in `outputs/baxter_visual_cues_20261208/`.
+`head.json` contiene i pesi e la soglia, `cue_predictions.json` contiene
+gli indizi predetti e misurati, `result.json` registra i confronti e
+`motion_check.json` documenta il controllo temporale.
+
+#### Indizi locali e coppie ordinate
+
+L'esperimento successivo aggiunge una testa per tre indizi nelle
+finestre RGB di 3 s, con passo di 1,5 s: `ObjectHeld`,
+`HeldObjectRising` e `HeldObjectDescending`. Le altre associazioni
+singole usano la testa a clip intera. Il ramo temporale può usare le
+coppie `ObjectHeld → HeldObjectRising` e `ObjectHeld → HeldObjectDescending`
+quando gli indizi provengono da finestre che non si sovrappongono.
+
+Per generare le etichette delle finestre, il ritardo stimato usa la
+mediana degli scarti di fine clip nelle altre clip della stessa prova.
+Le stime incompatibili con i confini sono scartate. Il bersaglio viene
+mantenuto solo se resta invariato spostando l'allineamento di ±0,15 s.
+Questa procedura fornisce un allineamento approssimato per il training.
+Le clip senza altre registrazioni nella stessa prova sono escluse dalla
+supervisione temporale. Il test delle azioni continua a usare tutte le
+105 clip e, all'inferenza, esclusivamente RGB.
+
+| Configurazione | Macro-F1 validazione | Accuracy test | Macro-F1 test |
+|---|---:|---:|---:|
+| RGB e prototipi | 98,57% | 97,81% | 97,77% |
+| KG con indizi a clip intera | 98,71% | **98,10%** | **98,07%** |
+| KG con singoli indizi locali | 98,71% | 98,00% | 97,97% |
+| KG con indizi locali e bonus ordinato selezionato | 98,71% | 98,00% | 97,97% |
+| Controllo con bonus ordinato fissato a 0,08 | 98,57% | 96,29% | 96,30% |
+
+Il Macro-F1 dei tre indizi è del 90,52% su 334 finestre di test con
+etichetta telemetrica. Per la sola discesa, il modello ne trova 12 su
+17. In 14 delle 15 clip `lower` ci sono al massimo due finestre, che
+quando sono due si sovrappongono. La coppia per `lower` non si attiva.
+La coppia per `pick` si attiva in 15 clip `pick` e 9 clip `shake`.
+La telemetria di test registra 27 finestre di salita in clip `shake`.
+Con il bonus fisso, 18 predizioni corrette di `shake` passano a `pick`.
+La validazione seleziona bonus zero per le coppie. Streamlit continua a
+usare la testa a clip intera. Per affinare le coppie serve provare
+finestre più brevi e verificare una salita sostenuta insieme a un
+controllo esplicito dell'oscillazione.
+
+```powershell
+.\.venv\Scripts\python.exe -B main.py baxter train-temporal-cues `
+  --rgb-report outputs/baxter_rgb_pilot_20261206_141314/result.json `
+  --windows-report outputs/baxter_windows_20261208/result.json `
+  --clip-cue-report outputs/baxter_visual_cues_20261208/result.json `
+  --media outputs/baxter_comparison_20261207/media.zip `
+  --output-dir outputs/baxter_temporal_cues_rerun
+```
+
+I report, l'allineamento e la testa sono in
+`outputs/baxter_temporal_cues_verified_20261208/`.
+
 ### Quanto conta l'ordine dei fotogrammi
 
 Ho ricalcolato gli embedding sulle stesse clip con l'encoder Kinetics congelato, conservando lo split e gli ID di supporto per ogni seed. Nei controlli con un fotogramma e con l'inversione su entrambi gli split ho ricostruito i prototipi dai corrispondenti embedding delle clip di supporto.
@@ -44,6 +160,61 @@ Ho ricalcolato gli embedding sulle stesse clip con l'encoder Kinetics congelato,
 Il singolo fotogramma conserva gran parte della capacità di classificazione. `shake` e `push-fast` conservano F1 del 100% anche con questa rappresentazione. Sulle clip già segmentate del pilota è quindi possibile distinguere molte azioni dalla configurazione visibile in un istante del protocollo. Le sequenze complete aiutano alcune classi, ad esempio `pick` passa da 84,42% a 96,81% di F1. Gli hash SHA-256 dei 6.720 JPEG campionati non hanno mostrato file identici tra gli split. Le varianti test condividono comunque famiglie di contenitori, robot e inquadratura con il supporto.
 
 Il report del controllo è `outputs/baxter_comparison_20261207/rgb_motion_diagnostic_20261207.json`.
+
+### Confronto tra clip intere e finestre da 3 secondi
+
+Il comando `baxter compare-windows` confronta il campionamento a clip
+intera con finestre complete da 3 s, passo 1,5 s e 16 fotogrammi.
+Usa i timestamp originali dei JPEG della camera sulla testa e il
+medesimo encoder Kinetics congelato. Le finestre scorrono all'interno
+di ciascuna clip etichettata.
+
+Il confronto usa gli stessi oggetti e gli stessi segmenti. Quando un
+segmento di supporto storico è troppo breve, il comando seleziona un
+rimpiazzo della stessa classe e usa il nuovo segmento in entrambi i
+rami. I prototipi delle finestre usano un solo esempio per segmento di
+supporto, quello più vicino al centro. La valutazione separa quattro
+letture delle finestre, prima finestra, finestra centrale, tutte le
+finestre singolarmente e media dei punteggi per clip.
+
+```powershell
+.\.venv\Scripts\python.exe -B main.py baxter compare-windows `
+  --rgb-report outputs/baxter_rgb_pilot_20261206_141314/result.json `
+  --archive 'E:/Baxter Dataset.zip' `
+  --output-dir outputs/baxter_windows_rerun
+```
+
+Il campionamento a clip intera richiede che sia noto il confine
+finale dell'azione. Le finestre permettono di produrre previsioni con
+i fotogrammi disponibili quando ciascuna finestra si chiude. Questo
+pilota misura la classificazione di finestre già all'interno di
+azioni annotate. Per misurare il comportamento su un flusso continuo
+servono anche finestre che attraversano i confini delle azioni e
+intervalli senza azione.
+
+Il test usa le stesse **102 clip** nelle configurazioni a una risposta
+per clip. Restano fuori due clip `hold` e una `lower` perché durano meno
+di tre secondi. I rimpiazzi nel supporto sono da uno a cinque per seed
+e valgono sia per le clip intere sia per le finestre.
+
+| Configurazione | Unità e numerosità test | Accuracy | Macro-F1 |
+|---|---:|---:|---:|
+| Clip intera, 16 fotogrammi | 102 clip | 98,73% | 98,67% |
+| Prima finestra | 102 clip | 85,10% | 82,75% |
+| Finestra centrale | 102 clip | 99,12% | 99,05% |
+| Tutte le finestre, valutate singolarmente | 409 finestre | 94,43% | 92,62% |
+| Media dei punteggi delle finestre | 102 clip | 99,12% | 99,05% |
+
+Le metriche sono medie sulle stesse dieci selezioni di supporto. Su
+`shake` l'F1 passa da 40,61% con la prima finestra
+a 100% con quella centrale. `shake` produce 195 delle 409 finestre
+di test, quindi l'accuracy aggregata sulle finestre ha una diversa
+composizione per classe da quella a livello di clip.
+
+La verifica di fattibilità su REASSEMBLE conta 1.075 segmenti con almeno
+16 fotogrammi `hand` sui 1.077 segmenti annotati delle quattro macroazioni
+nel test. Le metriche Baxter, gli embedding e il piano abbinato sono in
+`outputs/baxter_windows_20261208/`.
 
 ### Quali pesi iniziali usare
 

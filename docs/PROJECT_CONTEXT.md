@@ -1037,3 +1037,166 @@ See `docs/FEW_SHOT_BASELINE.md` for both PowerShell commands.
   available in one frame already separate many of the scripted,
   presegmented behaviors in this blue-container subset.
   Report `outputs/baxter_comparison_20261207/rgb_motion_diagnostic_20261207.json`.
+
+## Optional REASSEMBLE telemetry bonuses — 2026-12-08
+
+- Added a separate REASSEMBLE ontology that KnowRob verified and exported.
+  `ObjectHeld → HeldObjectRising` supports PICK and
+  `HeldObjectDescending → GripperOpening` supports PLACE. The extractor
+  estimates a held state from a stable intermediate aperture following
+  a closing transition, and uses the end-effector Z coordinate for motion.
+  These are sensor-derived observations. The held state is a proxy for
+  object retention.
+- Read the original HDF5 files and verified the saved wrist sample
+  timestamps. The evaluator uses only observations available by the last
+  sampled frame, matches events in order within two seconds, and avoids
+  a redundant PICK bonus when an existing RGB rule already uses Lift.
+- Replayed the saved ordered-KG seed-0 rankings. The 2,589 validation
+  windows selected bonus 0 for PICK and +0.08 for PLACE. On all 4,022
+  test windows from 36 recordings, accuracy rose from 75.96% to 76.38%
+  and Macro-F1 from 68.58% to 69.71%. There were 18 correct PLACE
+  changes and one INSERT regression. PLACE F1 rose from 40.30% to 44.38%.
+  Giving both rules +0.08 in a fixed control produced 20 corrections
+  and 48 regressions.
+- The main RGB-only comparison remains available. This is a separate
+  sensor-assisted evaluation on one support seed. All 38 software tests
+  passed. The verified export, per-window ranking trace and progress log
+  are in `outputs/reassemble_telemetry_20261208/`.
+
+## REASSEMBLE force-based REMOVE bonus — 2026-12-08
+
+- Added one optional KnowRob rule, `PullAgainstResistance →
+  ContinuedPullAfterForceDrop`, supporting REMOVE. It uses compensated
+  force projected along the wrist displacement and a stable grip proxy.
+  In a trailing 0.60 s interval, the force opposing that movement
+  must reach 1.2 N, then fall by at least 0.8 N and 35%. The wrist
+  must advance at least 5 mm beyond the peak. The two observations
+  are paired to the same event, available only once both are measured.
+- Reproduced the previous seed-0 rankings with PICK bonus zero and
+  PLACE bonus +0.08 held fixed. Only the REMOVE bonus was tuned on the
+  2,589 validation windows, which selected zero. The test consists
+  of 4,022 windows from 36 recordings. The selected configuration
+  kept 76.38% accuracy, 69.71% Macro-F1 and 79.03% REMOVE F1.
+- The fixed +0.08 REMOVE control corrected 17 windows and regressed
+  37, all previously correct INSERT. It gave 75.88% accuracy, 69.56%
+  Macro-F1 and 78.38% REMOVE F1. The rule matched 75 true REMOVE
+  windows and 98 true INSERT windows. It reached only 4 of the 249
+  true REMOVE windows previously predicted as PICK.
+- KnowRob verified and exported all three telemetry associations.
+  All 39 software tests passed. The export, paired results and
+  progress log are in `outputs/reassemble_telemetry_remove_20261208/`.
+
+## Baxter whole-clip and sliding RGB comparison — 2026-12-08
+
+- Reused the original head-camera object split, frozen Kinetics encoder
+  and cosine prototypes. The new `baxter compare-windows` command
+  sampled 16 RGB frames per 3 s window at 1.5 s stride inside each
+  isolated clip, using native JPEG timestamps. The paired experiment
+  kept ten support segments per class and matched their IDs in both
+  branches, replacing one to five ineligible short segments per seed.
+- The 102 eligible test clips contributed 409 windows. Two hold
+  clips and one lower clip were too short. Paired whole clips gave
+  98.73% accuracy and 98.67% Macro-F1. First windows gave 85.10%
+  and 82.75%. Central windows and mean window score aggregation
+  both gave 99.12% and 99.05%. Across individual windows the scores
+  were 94.43% and 92.62%. Shake contributed 195 of the 409 windows.
+- Independently verified timestamp bounds, sample counts, distinct
+  object splits, paired support IDs and saved seed-0 metrics. All 41
+  software tests passed. Outputs are under
+  `outputs/baxter_windows_20261208/`. This is a fixed-window evaluation
+  within annotated clips. For the reverse comparison, 1,075 out of
+  1,077 REASSEMBLE test action segments contain at least 16 original
+  wrist frames. Whole-segment performance on REASSEMBLE was not measured.
+
+## REASSEMBLE offline whole-clip experiment — 2026-12-08
+
+- Added `reassemble evaluate-whole-clips` for one decision per annotated
+  segment. Sampled 16 wrist RGB frames across each whole segment for
+  frozen Kinetics prototypes, reusing the historical support segment
+  IDs for all ten seeds. Reused the fitted RGB phase head on its 3 s
+  windows within each segment, with the whole clip as a fallback for
+  segments without an eligible window. Rule matches only use phases
+  predicted within the current segment. Inference uses only video RGB.
+- Validation contains 608 eligible segments. The chosen rule bonus
+  was 0.30 for both the single and ordered options. Test covers 1,075
+  eligible segments from 36 recordings. One PICK and one INSERT
+  segment were excluded for fewer than 16 frames. Whole-clip phase
+  input was used as the fallback for 100 test segments.
+- Test Accuracy and Macro-F1 were 49.93% and 49.49% with RGB,
+  67.26% and 67.56% with single phases, and 83.67% and 82.85% with
+  single and ordered phases. Independently verified disjoint
+  recordings, historical support IDs, strictly contained samples
+  and evidence, and recalculated the detailed seed-0 metrics.
+- All 43 software tests passed. Summary and paired reports are in
+  `outputs/reassemble_whole_clip_20261208/`. The
+  [thesis summary](PIPELINE_TESI.md) includes the offline table with
+  Baxter. The Baxter KG pilot uses telemetry at inference.
+
+## Baxter reasoner and local video app — 2026-12-08
+
+- Added the Baxter `evaluate-baxter-llm` replay and shared Ollama
+  transport. Qwen reviews the matched evidence and candidate rankings.
+  The request contains neither ground-truth labels nor dataset clip
+  names. The verified replay kept the one eligible validation choice
+  and both eligible test choices. Held-out accuracy and Macro-F1
+  remained 99.05% for the seed-0 RGB plus telemetry comparison.
+- Streamlit uses a shared frozen Kinetics encoder and independently
+  loaded dataset profiles. REASSEMBLE uses its exported seed-0
+  whole-clip prototypes, RGB phase head and phase rules. Baxter
+  uses its seed-0 RGB prototypes and the embedded audio track when
+  present. Its acoustic rule is available as evidence with the
+  validation-selected zero score adjustment. No telemetry is read
+  when the input is an uploaded video.
+- Verified a real uploaded REASSEMBLE PICK clip and a real Baxter
+  drop clip with embedded audio in Streamlit through the chat input.
+  The local Qwen returned both actions and their approximate video
+  intervals. The multi-action mode groups sliding-window predictions
+  and remains experimental.
+- All 44 repository tests passed. App instructions and experiment
+  scope are in [VIDEO_DEMO.md](VIDEO_DEMO.md). Prototype and smoke
+  outputs are under `outputs/video_demo/`.
+
+## Baxter visual cues supervised by telemetry — 2026-12-08
+
+- Re-extracted the seven sensor cues for all 420 cached clips and
+  reproduced the previous verified KnowRob benchmark. The camera and
+  sensor time bases have clip-dependent offsets. The pilot uses paired
+  clip-level labels and limits visual matching to the six singleton
+  rules supported by those labels.
+- Trained one multilabel linear head on frozen Kinetics RGB embeddings
+  from 245 support clips. Chose the cue threshold and KG bonuses on
+  70 validation clips. Objects remain disjoint. On 105 test clips and
+  ten prototype support selections, RGB accuracy and Macro-F1 were
+  97.81% and 97.77%. With visual KG evidence they reached 98.10% and
+  98.07%, with three corrected decisions across two clips and no
+  regressions. KG with measured cues had 99.05% for both metrics.
+- Visual cue Macro-F1 was 97.04%. A motion probe of 29 measured held
+  rises or descents recognized 28 directions in chronological order.
+  Reversal retained 18 original directions and caused 11 abstentions.
+  The repeated central frame produced 29 abstentions. Temporal sign
+  recognition needs further validation before using ordered RGB cues.
+- Streamlit's single-clip Baxter modes use RGB cues, paired original
+  robot JSON streams or the RGB baseline. Verified all three modes on
+  a held-out `lower` clip. The video and sensor KG modes returned
+  `lower` and the RGB baseline returned `hold`. All 46 software tests
+  passed. See [Baxter comparison](BAXTER_COMPARISON.md) for reproduction
+  and `outputs/baxter_visual_cues_20261208/` for the reports and model.
+
+## Baxter local vertical cues — 2026-12-08
+
+- Estimated a camera-to-sensor offset for each clip from the endings of
+  other clips within its trial. Filtered inconsistent clip boundaries
+  and required target invariance to a ±0.15 s shift. This is approximate
+  alignment for supervision, not ground-truth event timing.
+- Trained a three-cue head for held, rising-held and descending-held on
+  868 paired 3 s windows. The test cue Macro-F1 was 90.52% on 334 labeled
+  windows. Action evaluation used the same 105 clips and ten prototype
+  selections with RGB only. Local singles obtained 98.00% accuracy and
+  97.97% Macro-F1, versus 98.10% and 98.07% for whole-clip cues.
+- Validation selected no ordered bonus. The held-to-rise pattern
+  matched 15 pick and nine shake test clips. The fixed positive ordered
+  bonus yielded 18 shake-to-pick regressions. The held-to-descent
+  pattern had no test matches. Streamlit retains the whole-clip head.
+- All 48 software tests passed. The runnable command and tables are in
+  [Baxter comparison](BAXTER_COMPARISON.md). Results and alignment are in
+  `outputs/baxter_temporal_cues_verified_20261208/`.

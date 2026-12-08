@@ -20,6 +20,8 @@ The existing flat CLI commands remain available. Baxter's commands, paired resul
 
 ## REASSEMBLE thesis pipeline
 
+The local [Streamlit video demo](docs/VIDEO_DEMO.md) analyzes uploaded videos with either dataset profile and can answer questions through Qwen.
+
 The main `hand` experiment uses macroaction prototypes and KnowRob rules
 over single and ordered phases predicted from wrist RGB. Run
 `evaluate-hybrid-phases` using the [Windows runbook](docs/PHASES_WINDOWS.md#valutazione-principale-della-variante-4).

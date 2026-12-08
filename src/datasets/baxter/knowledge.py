@@ -10,6 +10,13 @@ RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
 RDFS = "http://www.w3.org/2000/01/rdf-schema#"
 
 
+def graph_rules(export):
+    """Index a previously verified KnowRob export for this ontology."""
+    if export != {**baxter_rule_export(), "source": "KnowRob"}:
+        raise ValueError("Use the verified KnowRob export for this Baxter ontology")
+    return {(tuple(row["phases"]), row["action"]): row["queries"] for row in export["phase_rules"]}
+
+
 def _local_name(iri):
     if not iri.startswith(NAMESPACE) or not iri.removeprefix(NAMESPACE).isidentifier():
         raise ValueError(f"Invalid Baxter ontology resource: {iri}")

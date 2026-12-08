@@ -5,6 +5,27 @@ def _time(stamp):
     return stamp["secs"] + stamp["nsecs"] * 1e-9
 
 
+def uploaded_telemetry_evidence(gripper, endpoint, video_duration):
+    """Read a paired Baxter clip's original state streams, keeping their sensor clock."""
+    try:
+        if any(not isinstance(stream, list) or len(stream) < 10 for stream in (gripper, endpoint)):
+            raise ValueError
+        hand_times = [_time(row["timestamp"]) for row in gripper]
+        arm_times = [_time(row["header"]["stamp"]) for row in endpoint]
+        signals = [[row["position"], row["gripping"], row["force"]] for row in gripper]
+        signals += [[row["pose"]["position"][axis] for axis in ("x", "y", "z")] for row in endpoint]
+        if not (np.isfinite(hand_times).all() and np.isfinite(arm_times).all() and np.isfinite(signals).all()):
+            raise ValueError
+        events = telemetry_evidence(gripper, endpoint, "upload")
+    except (KeyError, TypeError, ValueError, OverflowError) as error:
+        raise ValueError("Carica i due JSON originali Baxter dello stato della pinza e del braccio.") from error
+    overlap = min(max(hand_times), max(arm_times)) - max(min(hand_times), min(arm_times))
+    duration = max(max(hand_times), max(arm_times)) - min(min(hand_times), min(arm_times))
+    if overlap <= 0 or abs(duration - video_duration) > max(1.0, 0.20 * video_duration):
+        raise ValueError("La durata dei sensori non corrisponde alla clip. Carica i file della stessa azione.")
+    return events
+
+
 def telemetry_evidence(gripper, endpoint, clip_id):
     """Derive evidence on the robot clock from measured gripper and endpoint signals."""
     gripper = sorted(gripper, key=lambda row: _time(row["timestamp"]))

@@ -23,6 +23,57 @@ def prepare_pilot_main(argv):
     print(f"Saved: {args.output_dir / 'result.json'}")
 
 
+def evaluate_llm_main(argv):
+    from src.datasets.baxter.reasoner import main
+
+    main(argv)
+
+
+def train_visual_cues_main(argv):
+    from src.datasets.baxter.visual_cue_evaluation import train_and_evaluate
+
+    parser = _pilot_parser("Train Baxter video cues from paired robot telemetry and evaluate KnowRob")
+    parser.add_argument("--sensor-report", type=Path, required=True)
+    parser.add_argument("--media", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    args = parser.parse_args(argv)
+    train_and_evaluate(args.rgb_report, args.sensor_report, args.media, args.output_dir)
+
+
+def check_visual_cue_motion_main(argv):
+    from src.datasets.baxter.visual_cue_evaluation import check_cue_motion
+
+    parser = _pilot_parser("Probe whether Baxter vertical cues follow the direction of the video")
+    parser.add_argument("--head", type=Path, required=True)
+    parser.add_argument("--media", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args(argv)
+    check_cue_motion(args.rgb_report, args.head, args.media, args.output)
+
+
+def train_temporal_cues_main(argv):
+    from src.datasets.baxter.temporal_cues import train_temporal_cues
+
+    parser = _pilot_parser("Train local Baxter grip and vertical motion cues and test ordered KnowRob rules")
+    parser.add_argument("--windows-report", type=Path, required=True)
+    parser.add_argument("--clip-cue-report", type=Path, required=True)
+    parser.add_argument("--media", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    args = parser.parse_args(argv)
+    train_temporal_cues(args.rgb_report, args.windows_report, args.clip_cue_report, args.media, args.output_dir)
+
+
+def compare_windows_main(argv):
+    from src.datasets.baxter.windows import compare_windows
+
+    parser = _pilot_parser("Compare whole Baxter clips and three-second sliding RGB windows")
+    parser.add_argument("--archive", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    args = parser.parse_args(argv)
+    compare_windows(args.rgb_report, args.archive, args.output_dir)
+    print(f"Saved: {args.output_dir / 'result.json'}")
+
+
 def prepare_media_main(argv):
     from src.datasets.baxter.media import prepare_media
 

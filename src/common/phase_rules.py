@@ -13,6 +13,7 @@ def phase_support(current, history, rules, history_seconds):
             weight = last["confidence"]
             if len(phases) == 2:
                 earlier = [event for event in available_prefixes if event["phase"] == phases[0]
+                           and event.get("episode_id") == last.get("episode_id")
                            and 0 < last["start"] - event["end"] <= history_seconds]
                 if not earlier:
                     continue
@@ -37,12 +38,12 @@ def phase_adjustment(single, sequence, single_bonus, ordered_bonus):
     return max(single_score, sequence_score), evidence
 
 
-def rerank_phases(candidates, singles, sequences, bonus, use_order):
+def rerank_phases(candidates, singles, sequences, bonus, use_order, *, ordered_bonus=None):
     ranked = []
     for candidate in candidates:
         action = candidate["action"]
         single, sequence = singles.get(action), sequences.get(action) if use_order else None
-        adjustment, evidence = phase_adjustment(single, sequence, bonus, bonus)
+        adjustment, evidence = phase_adjustment(single, sequence, bonus, bonus if ordered_bonus is None else ordered_bonus)
         ranked.append({**candidate, "score": candidate["score"] + adjustment,
                        "phase_bonus": adjustment, "phase_evidence": evidence})
     return sorted(ranked, key=lambda candidate: candidate["score"], reverse=True)

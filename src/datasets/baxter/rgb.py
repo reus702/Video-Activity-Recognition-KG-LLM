@@ -21,6 +21,13 @@ def behavior_name(folder):
     return folder.split("_", maxsplit=2)[1].split("-", maxsplit=1)[1]
 
 
+def decode_jpeg(payload, source):
+    image = cv2.imdecode(np.frombuffer(payload, np.uint8), cv2.IMREAD_COLOR)
+    if image is None:
+        raise ValueError(f"Invalid JPEG: {source}")
+    return image
+
+
 def _object_groups(tar):
     previous = None
     clips = defaultdict(list)
@@ -52,9 +59,7 @@ def _encode_clip(encoder, trial_id, behavior, frames):
         raise ValueError(f"Insufficient unique RGB timestamps: {trial_id}/{behavior}")
     indices = np.rint(np.linspace(0, len(frames) - 1, FRAME_COUNT)).astype(int)
     selected = [frames[i] for i in indices]
-    images = [cv2.imdecode(np.frombuffer(entry[2], np.uint8), cv2.IMREAD_COLOR) for entry in selected]
-    if any(image is None for image in images):
-        raise ValueError(f"Invalid JPEG in {trial_id}/{behavior}")
+    images = [decode_jpeg(payload, name) for _, name, payload in selected]
     embedding = encoder.extract(images)
     if embedding.shape != (512,) or not np.isfinite(embedding).all() or np.linalg.norm(embedding) == 0:
         raise ValueError(f"Invalid RGB embedding in {trial_id}/{behavior}")

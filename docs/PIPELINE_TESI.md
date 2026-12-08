@@ -76,6 +76,33 @@ Media di dieci seed sugli stessi split e con gli stessi punteggi visivi di parte
 
 Il replay seleziona finestre con disaccordo tra RGB e KnowRob o con distacco tra i primi due punteggi KG al massimo di 0,02. Salta quelle in cui tutte le alternative sarebbero bloccate. Il filtro protegge una previsione sostenuta da una sequenza specifica quando il cambio cita soltanto fasi singole condivise. Il test arricchito ha prodotto **698 conferme e 10 risposte non valide**. Il fallback ha mantenuto la classe iniziale in tutti e dieci i casi. Qwen ha selezionato evidenze da citare senza cambiare alcuna classe. Riceve evidenze strutturate già estratte e abbinate, quindi il test misura la sua capacità di revisionare ipotesi, con un effetto nullo sul riconoscimento in questa configurazione.
 
+### Confronto offline con una predizione per azione
+
+Il test usa 1.075 segmenti REASSEMBLE con almeno 16 fotogrammi della
+camera `hand`. Il ramo delle macroazioni campiona 16 fotogrammi lungo
+l'intero segmento. La testa RGB delle sottoazioni usa finestre da 3 s
+interne al segmento, con il campionamento dell'intero segmento come
+ripiego quando manca una finestra interna. Il grafo abbina soltanto
+evidenze predette all'interno della clip analizzata. Le annotazioni
+indicano confini e classi di riferimento. Le informazioni usate per
+predire provengono dal video.
+
+| Dataset e configurazione | Clip di test | Evidenze in inferenza | Accuracy | Macro-F1 |
+|---|---:|---|---:|---:|
+| REASSEMBLE, RGB e prototipi | 1.075 | Video RGB | 49,93% | 49,49% |
+| REASSEMBLE, aggiunta di regole singole | 1.075 | Video RGB e fasi predette da RGB | 67,26% | 67,56% |
+| REASSEMBLE, aggiunta di regole singole e ordinate | 1.075 | Video RGB e fasi predette da RGB | 83,67% | 82,85% |
+| Baxter, RGB e prototipi | 105 | Video RGB | 97,81% | 97,77% |
+| Baxter, aggiunta di regole singole con indizi predetti | 105 | Video RGB e indizi predetti da una testa addestrata con telemetria | 98,10% | 98,07% |
+| Baxter, aggiunta delle regole con bonus di validazione | 105 | Video RGB e telemetria del robot | 99,05% | 99,05% |
+
+Ogni riga è una media su dieci selezioni di supporto. Per REASSEMBLE il
+bonus sulle clip è stato scelto sulle 608 clip di validazione. Le prime
+e la quarta riga confrontano lo stesso schema RGB a clip intera. Le
+righe con regole usano fonti diverse per gli indizi e misurano il
+contributo del grafo all'interno del singolo dataset. I report REASSEMBLE
+sono in `outputs/reassemble_whole_clip_20261208/`.
+
 ## 4. Dove sono salvati dati e risultati
 
 `$SSD` indica la radice dell’SSD, montato come `E:\` nella configurazione verificata. I percorsi senza prefisso indicano file nella repository locale. I file grandi e i risultati in `outputs/` sono conservati localmente e ignorati da Git.
@@ -96,4 +123,4 @@ Il replay seleziona finestre con disaccordo tra RGB e KnowRob o con distacco tra
 
 Per riprodurre le fasi, usare `prepare-rgb`, `prepare-phases`, `train-visual`, `train-phases`, `evaluate-hybrid-phases` ed eventualmente `evaluate-llm`. I comandi PowerShell e i parametri sono nel [runbook Windows](PHASES_WINDOWS.md).
 
-Il [confronto Baxter](BAXTER_COMPARISON.md) presenta i risultati del secondo dataset. La variante REASSEMBLE ricava le fasi da RGB. Il pilota Baxter ricava gli indizi di manipolazione dalla telemetria del robot e riusa il motore delle regole in `src/common/`.
+Il [confronto Baxter](BAXTER_COMPARISON.md) presenta i risultati del secondo dataset. La modalità video di Baxter riusa il motore delle regole in `src/common/` con gli indizi predetti da una testa RGB. Il confronto con telemetria usa gli indizi estratti dai sensori della stessa clip.

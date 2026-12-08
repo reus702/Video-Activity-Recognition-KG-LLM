@@ -142,6 +142,21 @@ def train_phases(plan_path, action_run, targets_path, output_dir, epochs=12, bat
     return result
 
 
+def load_phase_inference(plan_path, plan, action_run, phase_run, device):
+    """Load the phase head and its frozen action encoder for this recording split."""
+    phase_path = Path(phase_run) / "checkpoint.pt"
+    checkpoint = torch.load(phase_path, map_location="cpu", weights_only=True)
+    if (checkpoint.get("schema_version") != 1
+            or checkpoint["source_plan_sha256"] != file_digest(plan_path)
+            or checkpoint["action_checkpoint_sha256"] != file_digest(Path(action_run) / "checkpoint.pt")
+            or checkpoint["phases"] != list(PHASES)):
+        raise ValueError("Phase checkpoint does not match the wrist split, action checkpoint, or phase labels")
+    encoder, feature_dim = load_action_encoder(action_run, plan_path, plan, device)
+    head = nn.Linear(feature_dim, len(PHASES)).eval()
+    head.load_state_dict(checkpoint["head"])
+    return encoder, head
+
+
 @torch.no_grad()
 def evaluate_hybrid_phases(plan_path, action_run, phase_run, evidence_path, output_path, *,
                            partition="validation", batch_size=4, confidence=0.65, bonus=0.2,
@@ -168,18 +183,12 @@ def evaluate_hybrid_phases(plan_path, action_run, phase_run, evidence_path, outp
     plan_digest = file_digest(plan_path)
     action_digest = file_digest(Path(action_run) / "checkpoint.pt")
     phase_path = Path(phase_run) / "checkpoint.pt"
-    checkpoint = torch.load(phase_path, map_location="cpu", weights_only=True)
-    if (checkpoint.get("schema_version") != 1 or checkpoint["source_plan_sha256"] != plan_digest
-            or checkpoint["action_checkpoint_sha256"] != action_digest or checkpoint["phases"] != list(PHASES)):
-        raise ValueError("Phase checkpoint does not match the wrist split, action checkpoint, or phase labels")
+    encoder, head = load_phase_inference(plan_path, plan, action_run, phase_run, device)
     rankings, prototype_info = build_prototype_rankings(
         plan_path, plan, recordings, query, prototype_shots, prototype_seeds, batch_size, device,
         rgb_dir=rgb_dir, prototype_dir=prototype_dir,
     )
     print(f"Prototype rankings | {len(rankings)} seeds | {len(query)} queries per seed", flush=True)
-    encoder, feature_dim = load_action_encoder(action_run, plan_path, plan, device)
-    head = nn.Linear(feature_dim, len(PHASES)).eval()
-    head.load_state_dict(checkpoint["head"])
     features = encode_wrist(clips, recordings, encoder, batch_size, device, f"Phase RGB | {partition}")
     logits = phase_logits(head, features)
     if not torch.isfinite(logits).all():

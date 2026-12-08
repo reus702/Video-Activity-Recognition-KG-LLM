@@ -57,9 +57,10 @@ class VideoFeatureExtractor:
         Convert BGR frames to RGB and return a 512-dimensional NumPy embedding.
         '''
 
-        # B, C, T, H, W
-        video = preprocess_frames(frames, self.preprocess).unsqueeze(0).to(self.device)
+        return self.extract_batch((frames,))[0]
 
-        embedding = self.model(video)
-
-        return embedding.squeeze(0).cpu().numpy()
+    @torch.inference_mode()
+    def extract_batch(self, clips):
+        """Return one frozen embedding per input clip."""
+        video = torch.stack([preprocess_frames(frames, self.preprocess) for frames in clips]).to(self.device)
+        return self.model(video).cpu().numpy()

@@ -198,6 +198,44 @@ def evaluate_llm_main(argv):
     print(f"Saved: {args.output}")
 
 
+def evaluate_whole_clips_main(argv):
+    from src.datasets.reassemble.whole_clip import evaluate_whole_clips
+
+    parser = argparse.ArgumentParser(description="Evaluate one REASSEMBLE action per complete annotated RGB clip")
+    parser.add_argument("--plan-file", type=Path, required=True)
+    parser.add_argument("--raw-dir", type=Path, required=True)
+    parser.add_argument("--action-run", type=Path, required=True)
+    parser.add_argument("--phase-run", type=Path, required=True)
+    parser.add_argument("--phase-rules", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--rgb-dir", type=Path)
+    parser.add_argument("--batch-size", type=int, default=4)
+    args = parser.parse_args(argv)
+    evaluate_whole_clips(args.plan_file, args.raw_dir, args.action_run, args.phase_run, args.phase_rules,
+                         args.output_dir, batch_size=args.batch_size, rgb_dir=args.rgb_dir)
+    print(f"Saved: {args.output_dir / 'result.json'}", flush=True)
+
+
+def evaluate_telemetry_main(argv):
+    from src.datasets.reassemble.telemetry_evaluation import evaluate_telemetry
+
+    parser = argparse.ArgumentParser(description="Add verified telemetry rule bonuses to saved REASSEMBLE KG scores")
+    parser.add_argument("--plan-file", type=Path, required=True)
+    parser.add_argument("--raw-dir", type=Path, required=True, help="Directory containing the raw HDF5 recordings")
+    parser.add_argument("--rgb-dir", type=Path, help="Saved wrist metadata root, defaults to the plan's directory")
+    parser.add_argument("--validation-report", type=Path, required=True)
+    parser.add_argument("--test-report", type=Path, required=True)
+    parser.add_argument("--evidence-file", type=Path, required=True,
+                        help="KnowRob export with --telemetry or --telemetry-remove")
+    parser.add_argument("--freeze-bonuses-from", type=Path, help="Keep the selected bonuses of a prior comparison")
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args(argv)
+    evaluate_telemetry(args.plan_file, args.raw_dir, args.validation_report, args.test_report,
+                       args.evidence_file, args.output, rgb_dir=args.rgb_dir,
+                       freeze_bonuses_from=args.freeze_bonuses_from)
+    print(f"Saved: {args.output}", flush=True)
+
+
 def phases_main(command, argv):
     descriptions = {
         "prepare-phases": "Extract low-level REASSEMBLE annotations for the wrist split",

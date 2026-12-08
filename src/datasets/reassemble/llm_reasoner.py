@@ -6,16 +6,14 @@ from datetime import timedelta
 from pathlib import Path
 from time import monotonic
 from urllib.error import URLError
-from urllib.request import Request, urlopen
 
 from src.common.artifacts import write_json
 from src.common.evaluation import classification_metrics
+from src.common.ollama import MODEL, request as _request
 from src.common.artifacts import file_digest
 from src.datasets.reassemble.knowledge import ACTIONS, PHASES
 
 
-MODEL = "qwen3:4b-instruct-2507-q4_K_M"
-OLLAMA = "http://127.0.0.1:11434"
 OPTIONS = {"temperature": 0, "seed": 0, "num_ctx": 2048, "num_predict": 128}
 PROMPT = (
     "You are a robotic activity reasoning assistant. Review the current KG prediction for one wrist video window. "
@@ -214,13 +212,6 @@ def render_decision(action, decision, evidence):
         phases = " → ".join(evidence[0]["phases"])
         return f"La macroazione più plausibile è {action}. Le fasi predette {phases} la sostengono."
     return f"Mantengo {action}, prima scelta della variante 4."
-
-
-def _request(path, timeout, body=None):
-    request = Request(OLLAMA + path, data=None if body is None else json.dumps(body).encode("utf-8"),
-                      headers={"Content-Type": "application/json"})
-    with urlopen(request, timeout=timeout) as response:
-        return json.load(response)
 
 
 def _model_digest(model, timeout):
