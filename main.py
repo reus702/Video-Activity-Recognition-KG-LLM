@@ -19,7 +19,7 @@ def main():
         command, remaining = args[1], args[2:]
     else:
         if dataset in ("-h", "--help"):
-            parser = argparse.ArgumentParser(description="REASSEMBLE and Baxter activity recognition")
+            parser = argparse.ArgumentParser(description="Video activity recognition by dataset")
             parser.add_argument("dataset", choices=DATASETS)
             parser.print_help()
             return

@@ -24,4 +24,8 @@ DATASETS = {
         "evaluate-baxter-llm": ("evaluate_llm_main",),
         "evaluate-baxter-audio": ("evaluate_baxter_audio_main",),
     },
+    "atlas_dione": {
+        "evaluate-rgb": ("evaluate_rgb_main",),
+        "train-tools": ("train_tools_main",),
+    },
 }

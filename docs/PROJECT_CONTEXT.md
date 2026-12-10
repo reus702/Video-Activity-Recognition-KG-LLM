@@ -1255,3 +1255,108 @@ See `docs/FEW_SHOT_BASELINE.md` for both PowerShell commands.
   against the SSD videos and the original local plan. All 40 software
   tests passed. Streamlit recognized `PICK` and `drop` on the sample
   uploads after removing the local copies.
+
+## ATLAS Dione SSD audit
+
+- The SSD release under `E:/atlas_dione_studyfull_videos` contains 86
+  H.264 MKV recordings (480 × 320, about 30 fps, audio present) and 86
+  matching XLSX annotation sheets for ten pseudonymous surgeons. The
+  sheets contain 911 interval rows versus approximately 910 in the
+  release description. There are 12 action labels after normalizing
+  spelling, punctuation and case, plus three `attempt` flags and one
+  `partial` flag. No interval exceeded the container duration. There
+  were 253 overlapping pairs in 55 recordings, including 172 pairs
+  with different labels. Action duration was 10.57 s at the median.
+- The two archives under `E:/atlas_dione_objectdetection` contain 99
+  action MKVs, their encoding tables, and 22,467 matched JPEG/XML
+  pairs with VOC tool boxes. The boxes describe a generic `tool` and
+  `Left` or `Right`. In the checked images the actual width and height
+  are 854 × 480, swapped in the XML. Several clip codes require
+  explicit corrections, and one clip has no full recording. The
+  supplied VOC partitions share subjects and are not the planned
+  split for action recognition.
+- The shared video reader, 16-frame interval sampler and frozen
+  R(2+1)D encoder produced valid 512-dimensional embeddings for three
+  real annotated segments. A 6/2/2 subject split with all labels in
+  validation and test and at least five support clips per class is
+  feasible. Baseline metrics have not been measured. The next dataset
+  module can start from whole annotated RGB segments, with tool cues
+  as a subsequent graph ablation. The four inspected archives expose
+  no robot telemetry comparable to Baxter.
+
+## ATLAS Dione RGB prototype protocol
+
+- `atlas_dione evaluate-rgb` reads both SSD archives. It preserves
+  source segment IDs and decimal annotation times, normalizes label
+  spelling, and reserves the four marked attempts or partial executions
+  from scoring. The primary metric keeps overlapping annotations as
+  separate clips. A secondary score removes evaluation clips sharing
+  more than one second with a different label.
+- The split is selected by class coverage before visual evaluation.
+  The six support, two validation and two test subjects contribute
+  485, 214 and 208 unmarked segments, respectively. Frozen R(2+1)D-18
+  features use 16 frames per full interval. Support has ten examples
+  per class and is sampled ten times using fixed seeds.
+- In all seven ball-placement clips of each arm-count variant in the
+  VOC subset, both tools are annotated in every frame. Tool visibility
+  alone is insufficient to identify one-arm versus two-arm activity.
+  Tool motion and interactions with the ball, ring, needle or thread
+  are candidates for a future graph evaluation.
+- The run finished with 907 valid 512-dimensional embeddings. Mean
+  accuracy and Macro-F1 were 46.96% and 43.55% on validation, and
+  48.41% and 45.78% on test. On the 190 test clips with at most one
+  second of overlap with other actions, they were 48.05% and 45.91%.
+  The most frequent test error was `UVA Pick Up` predicted as
+  `UVA Pull Through`. Several classes have only two test clips.
+- All 42 tests passed. Verified artifact checksums, clip IDs, exact
+  frame counts and frame times, ten support examples per class and
+  subject separation. Artifacts are in `outputs/atlas_dione_rgb_baseline/`.
+
+## ATLAS Dione objects and RGB error audit
+
+- Grouped the 12 action labels into ball placement, ring placement,
+  pull-off/through, suture and UVA. Across 2,080 test predictions from ten
+  support selections, 1,073 were incorrect and 11 crossed groups.
+  All 11 were `Pull Through` predicted as `Placing Rings`, on two
+  source clips. Both clips show metal rings and a thread passing through
+  them. No errors crossed between ball/ring placement and the `Suture`
+  or `UVA` groups. The baseline's dominant errors were within a group.
+- An idealized filter using the annotated group as reference would move
+  top-1 test accuracy from 48.41% to 48.89%. This is a diagnostic on
+  the saved RGB rankings. The object cue of interest is the interaction
+  between instruments, thread and ring, alongside evidence about
+  instrument use and motion within each group. The VOC archive labels
+  instrument boxes only. Frame examples are in
+  `outputs/atlas_dione_rgb_baseline/object_context_examples.jpg`.
+
+## ATLAS Dione left/right tool detector
+
+- `atlas_dione train-tools` converts VOC boxes for the visible instrument
+  tips into two detection labels, `LeftTool` and `RightTool`, using the
+  decoded JPEG dimensions. The training reuses the RGB subject split
+  and samples 20 frames per VOC clip. The one clip without a full-study
+  subject was excluded. There are 600 training images from 30 clips,
+  260 validation images from 13 clips, and 1,100 test images from 55 clips.
+  The VOC subset covers five training, two validation and two test
+  subjects. RGB support subject `1004` has no VOC clip.
+- A YOLO11n detector initialized from local COCO weights was fine-tuned
+  for six epochs at 416 pixels with flips disabled to preserve instrument
+  side. The validation-selected checkpoint reached 93.72% mAP@50 and
+  57.56% mAP@50–95 on the two held-out subjects. AP@50 was 91.91% for
+  `LeftTool` and 95.54% for `RightTool`.
+- `outputs/atlas_dione_tool_pilot_verified/` contains the data manifest,
+  training metrics, checkpoint and test report. The `full_video_demo/`
+  subdirectory has frame-level predictions and a montage from the
+  480 × 320 original recording `1000_Task25_X29`. At confidence 0.25,
+  both tools were detected in 16 of 16 sampled `UVA Pick Up` frames
+  and 10 of 16 sampled `UVA Pull Through` frames. The original video
+  demo has action annotations and no reference boxes for those frames.
+- A downstream experiment should compare global RGB against RGB plus
+  tracked instrument crops and motion on the same action clips. Start
+  with the recurrent `UVA Pick Up` and `UVA Pull Through` confusion.
+  Keep detection gaps explicit and estimate tool motion relative to the
+  scene to reduce camera effects. If stronger supervision is needed,
+  annotate jaw tips, needle or thread and their interaction on a small
+  subset. Closure around the material followed by joint motion is a
+  grasp cue. Sustained displacement of material held in the jaws is a
+  pulling cue. The pilot measures instrument detection only.
