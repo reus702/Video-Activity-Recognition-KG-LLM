@@ -183,7 +183,9 @@ validation Macro-F1. Compare both visual methods in `summary.json`.
 
 ## Train on the wrist camera with RGB and labels
 
-Run these commands from the repository root in PowerShell:
+Run the training command from the repository root in PowerShell if the
+wrist recordings are already on the SSD. Use `prepare-rgb` to extract
+the recordings into a new directory when preparing them from scratch.
 
 ```powershell
 .\.venv\Scripts\python.exe -u main.py prepare-rgb `
@@ -192,7 +194,8 @@ Run these commands from the repository root in PowerShell:
 
 .\.venv\Scripts\python.exe -u main.py train-visual `
   --plan-file outputs/visual_reassemble_hand/plan.json `
-  --output-dir outputs/experiments/reassemble_hand_finetune `
+  --rgb-dir 'E:/outputs/visual_reassemble_hand' `
+  --output-dir outputs/experiments/reassemble_hand_finetune_rerun `
   --skip-prototype --train-shots all --validation-shots all `
   --epochs 3 --batch-size 4 --seed 0 --learning-rate 0.0001
 ```
@@ -205,6 +208,9 @@ wrist camera timestamps. The output includes one `clips.json` and
 input fingerprints and labeled window counts per partition.
 
 `--skip-prototype` trains directly on the sampled RGB frames and labels.
+`--rgb-dir` reads the saved RGB recordings from the SSD using the local
+plan and its original fingerprints. When using newly prepared recordings
+at the path stored in the plan, omit this option.
 For this run, `frozen_prototype_metrics` is `null` in `summary.json`.
 Both commands require new output directories. The trainer uses support
 and validation recordings, with the test partition reserved for later

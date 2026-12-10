@@ -24,7 +24,7 @@ già selezionato. Usarlo quando il file dei prototipi manca.
 
 ```powershell
 .\.venv\Scripts\python.exe -B -m src.datasets.reassemble.demo_assets `
-  --plan-file outputs/visual_reassemble_hand/plan.json `
+  --plan-file 'E:/outputs/visual_reassemble_hand/plan.json' `
   --raw-dir 'E:/Reassemble Dataset/data' `
   --report outputs/reassemble_whole_clip_20261208/result.json `
   --output outputs/video_demo/reassemble_prototypes.json

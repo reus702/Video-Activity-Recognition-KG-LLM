@@ -5,7 +5,7 @@ A Master Thesis' work regarding the implementation of a Video Activity Recogniti
 
 | Location | Responsibility |
 |---|---|
-| `src/common/` | Shared video encoder, prototype classifier, rule matching, metrics, artifact I/O, and optional YOLO detector |
+| `src/common/` | Shared video encoder, prototype classifier, rule matching, metrics, artifact I/O and Ollama client |
 | `src/datasets/reassemble/` | REASSEMBLE HDF5, official splits, RGB and phase training, the REASSEMBLE ontology, and Qwen replay |
 | `src/datasets/baxter/` | Baxter–UR5 archive, object split, RGB and transfer experiments, robot telemetry, audio, and the Baxter ontology |
 
@@ -16,7 +16,7 @@ A Master Thesis' work regarding the implementation of a Video Activity Recogniti
 
 To add a dataset, create a package and a `cli.py` in `src/datasets/` and register its commands in `src/datasets/__init__.py`. Keep the dataset's data reader, split policy, labels and ontology in that package. Import the shared components from `src/common/`.
 
-The existing flat CLI commands remain available. Baxter's commands, paired results and limitations are documented in the [Baxter comparison](docs/BAXTER_COMPARISON.md).
+Use the dataset name in new commands. Baxter's current commands and historical experiments are documented in the [Baxter comparison](docs/BAXTER_COMPARISON.md).
 
 ## REASSEMBLE thesis pipeline
 

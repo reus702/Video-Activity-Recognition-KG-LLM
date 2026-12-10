@@ -9,8 +9,6 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--phases", action="store_true", help="Export REASSEMBLE subaction rules")
-    mode.add_argument("--telemetry", action="store_true", help="Export REASSEMBLE telemetry rules")
-    mode.add_argument("--telemetry-remove", action="store_true", help="Include the REASSEMBLE force-based REMOVE rule")
     mode.add_argument("--baxter", action="store_true", help="Verify and export Baxter rules")
     args = parser.parse_args()
     if args.output.exists():
@@ -23,8 +21,7 @@ def main():
         else:
             from src.datasets.reassemble.knowledge import query_phase_rules
 
-            evidence = query_phase_rules(telemetry=args.telemetry or args.telemetry_remove,
-                                         include_remove=args.telemetry_remove)
+            evidence = query_phase_rules()
     except RuntimeError as exc:
         parser.exit(1, f"{exc}\n")
     args.output.parent.mkdir(parents=True, exist_ok=True)

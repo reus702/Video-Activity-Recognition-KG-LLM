@@ -5,10 +5,8 @@ import numpy as np
 import torch
 
 from src.common.phase_rules import phase_support
-from src.datasets.baxter.ablation import VESSEL_LABELS, object_features
 from src.datasets.baxter.knowledge import baxter_rule_export
 from src.datasets.baxter.telemetry import telemetry_evidence, uploaded_telemetry_evidence
-from src.datasets.baxter.temporal_cues import align_clip, window_target
 from src.datasets.baxter.visual_cues import SENSOR_CUES, clip_observations, cue_scores, cue_targets
 from src.video_demo import _baxter_matches
 
@@ -47,22 +45,6 @@ class BaxterMultimodalTests(unittest.TestCase):
         self.assertEqual(singles["lower"]["observations"][0]["source"], "rgb_predicted_cue")
         self.assertEqual(ordered, {})
 
-    def test_trial_alignment_rejects_unpaired_or_inconsistent_clips(self):
-        robot_times = [120.3, 124.02]
-        estimate = align_clip(100, 104, robot_times, [19.97, 20.0, 20.03])
-        self.assertEqual(estimate["status"], "accepted")
-        self.assertAlmostEqual(estimate["offset_seconds"], 20)
-        self.assertEqual(align_clip(100, 104, robot_times, [20])["status"], "insufficient_peers")
-        self.assertEqual(align_clip(100, 104, robot_times, [21, 21, 21])["status"], "boundary_residual")
-
-    def test_temporal_direction_requires_held_state_and_sensor_coverage(self):
-        times = np.linspace(20, 24, 81)
-        position = np.column_stack((np.zeros((len(times), 2)), 0.6 - 0.03 * (times - 20)))
-        held = np.ones(len(times), dtype=bool)
-        self.assertEqual(window_target(0.5, 3.5, 20, (times, times, held, position)), (1, 0, 1))
-        self.assertEqual(window_target(0.5, 3.5, 20, (times, times, ~held, position)), (0, 0, 0))
-        self.assertIsNone(window_target(3.0, 6.0, 20, (times, times, held, position)))
-
     def test_audio_does_not_replace_scoring_video_evidence_for_drop(self):
         feature = torch.tensor([1.0, 0.0])
         bias = [2.0 if cue == "GripperOpening" else -2.0 for cue in SENSOR_CUES]
@@ -78,11 +60,3 @@ class BaxterMultimodalTests(unittest.TestCase):
         self.assertEqual(weights, (0.02, 0.0))
         self.assertEqual(singles["drop"]["phases"], ["GripperOpening"])
         self.assertEqual(report_only["drop"]["phases"], ["DropAcousticCue"])
-
-    def test_yolo_features_require_vessel_boxes(self):
-        entry = {"width": 100, "height": 100,
-                 "frames": [{"boxes": [{"label": "person", "score": .9, "xyxy": [0, 0, 10, 10]}]},
-                            {"boxes": []}]}
-        self.assertEqual(object_features(entry), [0] * (len(VESSEL_LABELS) * 7))
-        entry["frames"][0]["boxes"].append({"label": "bottle", "score": .6, "xyxy": [0, 0, 10, 20]})
-        self.assertEqual(object_features(entry)[:2], [.5, .6])

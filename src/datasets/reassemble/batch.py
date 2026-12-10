@@ -6,7 +6,7 @@ from importlib.metadata import version
 import numpy as np
 
 
-def pipeline_config(window_sec, stride_sec, num_frames, use_yolo):
+def pipeline_config(window_sec, stride_sec, num_frames):
     '''
     Describe the fixed encoder, sampling settings and relevant library versions.
     '''
@@ -15,8 +15,8 @@ def pipeline_config(window_sec, stride_sec, num_frames, use_yolo):
         "weights": "R2Plus1D_18_Weights.KINETICS400_V1", "embedding_dim": 512,
         "preprocessing": "weights.transforms(); BGR to RGB",
         "frozen": True, "window_sec": window_sec, "stride_sec": stride_sec,
-        "num_frames": num_frames, "use_yolo": use_yolo,
-        "yolo_model": "yolo11n.pt" if use_yolo else None,
+        # Retain these manifest fields so cached RGB recordings can still be reused.
+        "num_frames": num_frames, "use_yolo": False, "yolo_model": None,
         "label_policy": "full_window_inside_segment; exclusive_end",
         "versions": {name: version(name) for name in
                      ("torch", "torchvision", "numpy", "opencv-python", "h5py")}

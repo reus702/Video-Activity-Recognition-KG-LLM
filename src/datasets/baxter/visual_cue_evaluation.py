@@ -12,11 +12,11 @@ from src.common.artifacts import file_digest, source_identity, write_json
 from src.common.evaluation import aggregate_f1_by_class, aggregate_metrics, classification_metrics
 from src.common.feature_extraction import VIDEO_WEIGHTS, VideoFeatureExtractor
 from src.common.phase_rules import phase_adjustment, phase_support
-from src.datasets.baxter.ablation import BASE_GRID
 from src.datasets.baxter.knowledge import graph_rules
 from src.datasets.baxter.media import STATE_STREAMS, read_cache_manifest, read_frames
 from src.datasets.baxter.pilot import load_pilot
 from src.datasets.baxter.rgb import CAMERA, FRAME_COUNT
+from src.datasets.baxter.sensor_evaluation import BASE_GRID
 from src.datasets.baxter.telemetry import _time, telemetry_evidence
 from src.datasets.baxter.visual_cues import SENSOR_CUES, clip_observations, cue_metrics, cue_scores, cue_targets, fit_cue_head
 

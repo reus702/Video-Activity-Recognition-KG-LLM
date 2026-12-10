@@ -46,7 +46,7 @@ def prepare_visual_main(argv=None):
     ids = [path.stem for path in h5_files]
     if len(ids) != len(set(ids)):
         raise ValueError("Duplicate recording names in input folders")
-    config = pipeline_config(WINDOW_SEC, STRIDE_SEC, NUM_FRAMES, use_yolo=False)
+    config = pipeline_config(WINDOW_SEC, STRIDE_SEC, NUM_FRAMES)
     extractor = None
     all_clips = []
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -132,6 +132,7 @@ def train_visual_main(argv):
 
     parser = argparse.ArgumentParser(description="Fine-tune the last R(2+1)D block on REASSEMBLE RGB clips")
     parser.add_argument("--plan-file", type=Path, required=True, help="Existing visual experiment plan")
+    parser.add_argument("--rgb-dir", type=Path, help="Location of the saved RGB recordings, if moved from the plan's path")
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--train-shots", type=clip_selection, default=32,
                         help="Training segments per class, or 'all' to use every labeled window")
@@ -150,7 +151,7 @@ def train_visual_main(argv):
 
     summary = train_visual(args.plan_file, args.output_dir, args.train_shots, args.validation_shots,
                            args.epochs, args.batch_size, args.seed, args.learning_rate,
-                           skip_prototype=args.skip_prototype)
+                           skip_prototype=args.skip_prototype, rgb_dir=args.rgb_dir)
     print("Best validation Macro-F1:", summary["metrics"]["macro_f1"])
     if summary["frozen_prototype_metrics"] is not None:
         print("Frozen prototype Macro-F1:", summary["frozen_prototype_metrics"]["macro_f1"])
@@ -214,26 +215,6 @@ def evaluate_whole_clips_main(argv):
     evaluate_whole_clips(args.plan_file, args.raw_dir, args.action_run, args.phase_run, args.phase_rules,
                          args.output_dir, batch_size=args.batch_size, rgb_dir=args.rgb_dir)
     print(f"Saved: {args.output_dir / 'result.json'}", flush=True)
-
-
-def evaluate_telemetry_main(argv):
-    from src.datasets.reassemble.telemetry_evaluation import evaluate_telemetry
-
-    parser = argparse.ArgumentParser(description="Add verified telemetry rule bonuses to saved REASSEMBLE KG scores")
-    parser.add_argument("--plan-file", type=Path, required=True)
-    parser.add_argument("--raw-dir", type=Path, required=True, help="Directory containing the raw HDF5 recordings")
-    parser.add_argument("--rgb-dir", type=Path, help="Saved wrist metadata root, defaults to the plan's directory")
-    parser.add_argument("--validation-report", type=Path, required=True)
-    parser.add_argument("--test-report", type=Path, required=True)
-    parser.add_argument("--evidence-file", type=Path, required=True,
-                        help="KnowRob export with --telemetry or --telemetry-remove")
-    parser.add_argument("--freeze-bonuses-from", type=Path, help="Keep the selected bonuses of a prior comparison")
-    parser.add_argument("--output", type=Path, required=True)
-    args = parser.parse_args(argv)
-    evaluate_telemetry(args.plan_file, args.raw_dir, args.validation_report, args.test_report,
-                       args.evidence_file, args.output, rgb_dir=args.rgb_dir,
-                       freeze_bonuses_from=args.freeze_bonuses_from)
-    print(f"Saved: {args.output}", flush=True)
 
 
 def phases_main(command, argv):

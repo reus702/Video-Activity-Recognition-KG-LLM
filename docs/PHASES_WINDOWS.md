@@ -219,6 +219,7 @@ Tutte le evidenze di inferenza provengono dai fotogrammi RGB.
 $Pilot = 'outputs/phase_pilot_20261129'
 .\.venv\Scripts\python.exe -B main.py reassemble evaluate-whole-clips `
   --plan-file outputs/visual_reassemble_hand/plan.json `
+  --rgb-dir 'E:/outputs/visual_reassemble_hand' `
   --raw-dir 'E:/Reassemble Dataset/data' `
   --action-run outputs/experiments/reassemble_hand_finetune `
   --phase-run (Join-Path $Pilot 'phase_model_win') `
@@ -230,36 +231,11 @@ $Pilot = 'outputs/phase_pilot_20261129'
 contengono i risultati per seed e le predizioni dettagliate del primo
 seed. Il comando usa una nuova cartella per ogni esecuzione.
 
-## Confronto opzionale con la telemetria di REASSEMBLE
+## Archivio degli esperimenti REASSEMBLE con telemetria
 
-L'export si genera da un ambiente che importa KnowRob con
-`python3 -m src.knowrob_queries --telemetry --output <file>`. Il
-confronto legge le predizioni già salvate della variante 4 e allinea
-posizione e apertura della pinza al video. Seleziona un bonus per
-azione in validazione e lo applica sul test. I report disponibili
-contengono i ranking completi per il seed 0.
-
-```powershell
-$Pilot = 'outputs/phase_pilot_20261129'
-$Telemetry = 'outputs/reassemble_telemetry_20261208'
-.\.venv\Scripts\python.exe -B main.py reassemble evaluate-telemetry `
-  --plan-file outputs/visual_reassemble_hand/plan.json `
-  --raw-dir 'E:/Reassemble Dataset/data' `
-  --validation-report (Join-Path $Pilot 'hybrid_ordered_validation_win.json') `
-  --test-report (Join-Path $Pilot 'hybrid_ordered_test_win.json') `
-  --evidence-file (Join-Path $Telemetry 'phase_rules.json') `
-  --output (Join-Path $Telemetry 'result_rerun.json')
-```
-
-Il report `result.json` del primo confronto contiene le due regole,
-i bonus selezionati, le metriche e i ranking con le evidenze temporali.
-
-Per provare anche la regola di trazione per `REMOVE`, usare un export
-generato con `python3 -m src.knowrob_queries --telemetry-remove --output <file>`.
-Nel comando precedente usare il nuovo export e un nuovo percorso di
-output. Aggiungere `--freeze-bonuses-from outputs/reassemble_telemetry_20261208/result.json`
-per riprodurre le predizioni di riferimento con `PLACE` a +0,08 e
-calibrare soltanto `REMOVE`. Il confronto eseguito è salvato in
+La pipeline REASSEMBLE usa il video RGB. I risultati storici delle
+prove con telemetria sono conservati in
+`outputs/reassemble_telemetry_20261208/result.json` e
 `outputs/reassemble_telemetry_remove_20261208/result.json`.
 
 ## Contesto da incollare nella nuova chat

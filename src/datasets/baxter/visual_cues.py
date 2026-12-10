@@ -28,9 +28,9 @@ def _normalized(embeddings):
     return (matrix / lengths) * np.float32(np.sqrt(matrix.shape[-1]))
 
 
-def cue_scores(embeddings, head, *, cues=SENSOR_CUES):
+def cue_scores(embeddings, head):
     """Apply the fitted head to visual embeddings with no sensor input."""
-    if tuple(head["cues"]) != tuple(cues):
+    if tuple(head["cues"]) != SENSOR_CUES:
         raise ValueError("Unexpected Baxter cue order")
     logits = _normalized(embeddings) @ np.asarray(head["weight"], np.float32).T + head["bias"]
     return 1.0 / (1.0 + np.exp(-np.clip(logits, -50, 50)))
@@ -43,9 +43,9 @@ def clip_observations(scores, threshold, start, end):
             for cue, score in zip(SENSOR_CUES, scores, strict=True) if score >= threshold]
 
 
-def cue_metrics(targets, predicted, cues=SENSOR_CUES):
+def cue_metrics(targets, predicted):
     summaries = {}
-    for i, cue in enumerate(cues):
+    for i, cue in enumerate(SENSOR_CUES):
         actual = targets[:, i].astype(bool)
         guess = predicted[:, i].astype(bool)
         tp = int((actual & guess).sum())
@@ -57,7 +57,7 @@ def cue_metrics(targets, predicted, cues=SENSOR_CUES):
     return {"macro_f1": float(np.mean([row["f1"] for row in summaries.values()])), "per_cue": summaries}
 
 
-def fit_cue_head(embeddings, targets, support, validation, *, cues=SENSOR_CUES):
+def fit_cue_head(embeddings, targets, support, validation):
     """Fit linear multilabel heads on support and select regularization and threshold on validation."""
     features = torch.from_numpy(_normalized(embeddings))
     labels = torch.from_numpy(np.asarray(targets, dtype=np.float32))
@@ -76,10 +76,10 @@ def fit_cue_head(embeddings, targets, support, validation, *, cues=SENSOR_CUES):
             optimizer.zero_grad()
             loss_for(layer(train_x), train_y).backward()
             optimizer.step()
-        state = {"cues": cues, "weight": layer.weight.detach().tolist(),
+        state = {"cues": SENSOR_CUES, "weight": layer.weight.detach().tolist(),
                  "bias": layer.bias.detach().tolist()}
-        scores = cue_scores(embeddings[validation], state, cues=cues)
-        thresholds = {t: cue_metrics(targets[validation], scores >= t, cues)["macro_f1"] for t in THRESHOLDS}
+        scores = cue_scores(embeddings[validation], state)
+        thresholds = {t: cue_metrics(targets[validation], scores >= t)["macro_f1"] for t in THRESHOLDS}
         threshold = max(thresholds, key=lambda value: (thresholds[value], value))
         state["threshold"] = threshold
         trials.append(({"weight_decay": decay, "threshold": threshold, "validation_macro_f1": thresholds[threshold],

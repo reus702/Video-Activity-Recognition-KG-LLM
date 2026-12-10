@@ -1,4 +1,4 @@
-# Baxter–UR5 — confronto RGB, KnowRob, YOLO e audio
+# Baxter–UR5 — confronto RGB, KnowRob, telemetria e audio
 
 ## Esperimento
 
@@ -96,7 +96,7 @@ Gli artefatti verificati sono in `outputs/baxter_visual_cues_20261208/`.
 gli indizi predetti e misurati, `result.json` registra i confronti e
 `motion_check.json` documenta il controllo temporale.
 
-#### Indizi locali e coppie ordinate
+#### Esperimento storico con indizi locali e coppie ordinate
 
 L'esperimento successivo aggiunge una testa per tre indizi nelle
 finestre RGB di 3 s, con passo di 1,5 s: `ObjectHeld`,
@@ -134,15 +134,6 @@ usare la testa a clip intera. Per affinare le coppie serve provare
 finestre più brevi e verificare una salita sostenuta insieme a un
 controllo esplicito dell'oscillazione.
 
-```powershell
-.\.venv\Scripts\python.exe -B main.py baxter train-temporal-cues `
-  --rgb-report outputs/baxter_rgb_pilot_20261206_141314/result.json `
-  --windows-report outputs/baxter_windows_20261208/result.json `
-  --clip-cue-report outputs/baxter_visual_cues_20261208/result.json `
-  --media outputs/baxter_comparison_20261207/media.zip `
-  --output-dir outputs/baxter_temporal_cues_rerun
-```
-
 I report, l'allineamento e la testa sono in
 `outputs/baxter_temporal_cues_verified_20261208/`.
 
@@ -161,10 +152,10 @@ Il singolo fotogramma conserva gran parte della capacità di classificazione. `s
 
 Il report del controllo è `outputs/baxter_comparison_20261207/rgb_motion_diagnostic_20261207.json`.
 
-### Confronto tra clip intere e finestre da 3 secondi
+### Confronto storico tra clip intere e finestre da 3 secondi
 
-Il comando `baxter compare-windows` confronta il campionamento a clip
-intera con finestre complete da 3 s, passo 1,5 s e 16 fotogrammi.
+L'esperimento ha confrontato il campionamento a clip intera con
+finestre complete da 3 s, passo 1,5 s e 16 fotogrammi.
 Usa i timestamp originali dei JPEG della camera sulla testa e il
 medesimo encoder Kinetics congelato. Le finestre scorrono all'interno
 di ciascuna clip etichettata.
@@ -176,13 +167,6 @@ rami. I prototipi delle finestre usano un solo esempio per segmento di
 supporto, quello più vicino al centro. La valutazione separa quattro
 letture delle finestre, prima finestra, finestra centrale, tutte le
 finestre singolarmente e media dei punteggi per clip.
-
-```powershell
-.\.venv\Scripts\python.exe -B main.py baxter compare-windows `
-  --rgb-report outputs/baxter_rgb_pilot_20261206_141314/result.json `
-  --archive 'E:/Baxter Dataset.zip' `
-  --output-dir outputs/baxter_windows_rerun
-```
 
 Il campionamento a clip intera richiede che sia noto il confine
 finale dell'azione. Le finestre permettono di produrre previsioni con
@@ -231,22 +215,21 @@ I prototipi usano gli stessi ID di supporto per entrambi gli encoder. Nel fine-t
 
 ## Come ripetere
 
-Usare una cartella nuova. Per il ramo YOLO installare `ultralytics` nella `.venv` e usare i pesi ufficiali `yolo11n.pt`. Il codice è stato verificato con Ultralytics 8.4.230. Si può usare il report RGB iniziale salvato localmente o ricrearlo dallo ZIP via `main.py baxter prepare-pilot`. Per `--phase-rules` si può usare l’export KnowRob esistente o rigenerarlo con `python3 -m src.knowrob_queries --baxter --output <file>` da un ambiente che importa KnowRob.
+Usare una cartella nuova. Si può usare il report RGB iniziale salvato localmente o ricrearlo dallo ZIP via `main.py baxter prepare-pilot`. Per `--phase-rules` si può usare l’export KnowRob esistente o rigenerarlo con `python3 -m src.knowrob_queries --baxter --output <file>` da un ambiente che importa KnowRob. `evaluate-sensors` genera il report per `train-visual-cues` e per il replay Qwen. L'esperimento YOLO resta documentato nei risultati storici.
 
 ```powershell
 $Python = '.\.venv\Scripts\python.exe'
 $Run = 'outputs/baxter_new_run'
 $Archive = 'E:/Baxter Dataset.zip'
 $Rules = 'outputs/baxter_audio_kg_20261206_183913/phase_rules.json'
-$Weights = 'outputs/baxter_comparison_20261207/yolo11n.pt'
 $Checkpoint = 'outputs/experiments/reassemble_hand_finetune/checkpoint.pt'
 
 & $Python -B main.py baxter prepare-pilot --archive $Archive --output-dir "$Run/rgb"
 $RGB = "$Run/rgb/result.json"
 & $Python -B main.py baxter prepare-media --rgb-report $RGB --archive $Archive --output "$Run/media.zip"
-& $Python -B main.py baxter detect-objects --rgb-report $RGB --media "$Run/media.zip" --weights $Weights --output "$Run/yolo.json"
 & $Python -B main.py baxter evaluate-baxter-audio --rgb-report $RGB --archive $Archive --phase-rules $Rules --output "$Run/audio.json"
-& $Python -B main.py baxter evaluate-ablation --rgb-report $RGB --media "$Run/media.zip" --yolo-report "$Run/yolo.json" --audio-report "$Run/audio.json" --phase-rules $Rules --output "$Run/ablation.json"
+& $Python -B main.py baxter evaluate-sensors --rgb-report $RGB --media "$Run/media.zip" --phase-rules $Rules --output "$Run/sensors.json"
+& $Python -B main.py baxter train-visual-cues --rgb-report $RGB --media "$Run/media.zip" --sensor-report "$Run/sensors.json" --output-dir "$Run/visual_cues"
 foreach ($Seed in 0, 1, 2) {
     & $Python -B main.py baxter compare-transfer --rgb-report $RGB --media "$Run/media.zip" --checkpoint $Checkpoint --seed $Seed --output-dir "$Run/transfer_seed$Seed"
 }
@@ -256,6 +239,6 @@ I risultati verificati sono sotto `outputs/baxter_comparison_20261207/`. `ablati
 
 ## Verifiche dopo lo spostamento dei moduli
 
-- **REASSEMBLE.** Il nuovo comando ha riprodotto esattamente il report di validazione della variante 4, comprese le metriche dei dieci seed e i 2.589 ranking dettagliati. `reassemble_validation_check.json` contiene la nuova esecuzione. Il dry run Qwen individua ancora 708 richieste sulle 4.022 finestre di test.
+- **REASSEMBLE.** Il nuovo comando ha riprodotto esattamente il report di validazione della variante 4, comprese le metriche dei dieci seed e i 2.589 ranking dettagliati. Il report conservato è `outputs/phase_pilot_20261129/hybrid_cleanup_validation_20261204_155628.json`. Il dry run Qwen individua ancora 708 richieste sulle 4.022 finestre di test.
 - **Baxter.** La nuova estrazione dallo ZIP ha riprodotto il manifest, gli ID di supporto e tutti i ranking RGB originali. KnowRob ha riesportato le 19 associazioni. La ripetizione del confronto multimodale ha dato gli stessi risultati. La ripetizione del training con seed 0 ha dato le stesse metriche per epoca e sul test.
 - **Test software.** Superati tutti i 36 test della suite.

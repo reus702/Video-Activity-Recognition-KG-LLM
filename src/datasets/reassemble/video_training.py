@@ -138,7 +138,7 @@ def rank_predictions(clips, scores, classes):
 
 
 def train_visual(plan_path, output_dir, train_shots=32, validation_shots=16, epochs=3,
-                 batch_size=4, seed=0, learning_rate=1e-4, skip_prototype=False):
+                 batch_size=4, seed=0, learning_rate=1e-4, skip_prototype=False, *, rgb_dir=None):
     '''Fine-tune the last R(2+1)D block and the action head on labeled support videos.'''
     run_started = monotonic()
     if min(epochs, batch_size) < 1 or seed < 0:
@@ -150,6 +150,8 @@ def train_visual(plan_path, output_dir, train_shots=32, validation_shots=16, epo
         raise FileExistsError(f"Training output already exists: {output_dir}")
     print(f"Setup | reading split and clip metadata from {plan_path}", flush=True)
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    if rgb_dir is not None:
+        plan["data_dir"] = str(Path(rgb_dir).resolve())
     if plan.get("input_type") == "rgb" and not skip_prototype:
         raise ValueError("Use --skip-prototype with a plan created by prepare-rgb")
     classes = plan["classes"]

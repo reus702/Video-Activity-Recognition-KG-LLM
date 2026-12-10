@@ -51,29 +51,6 @@ def check_visual_cue_motion_main(argv):
     check_cue_motion(args.rgb_report, args.head, args.media, args.output)
 
 
-def train_temporal_cues_main(argv):
-    from src.datasets.baxter.temporal_cues import train_temporal_cues
-
-    parser = _pilot_parser("Train local Baxter grip and vertical motion cues and test ordered KnowRob rules")
-    parser.add_argument("--windows-report", type=Path, required=True)
-    parser.add_argument("--clip-cue-report", type=Path, required=True)
-    parser.add_argument("--media", type=Path, required=True)
-    parser.add_argument("--output-dir", type=Path, required=True)
-    args = parser.parse_args(argv)
-    train_temporal_cues(args.rgb_report, args.windows_report, args.clip_cue_report, args.media, args.output_dir)
-
-
-def compare_windows_main(argv):
-    from src.datasets.baxter.windows import compare_windows
-
-    parser = _pilot_parser("Compare whole Baxter clips and three-second sliding RGB windows")
-    parser.add_argument("--archive", type=Path, required=True)
-    parser.add_argument("--output-dir", type=Path, required=True)
-    args = parser.parse_args(argv)
-    compare_windows(args.rgb_report, args.archive, args.output_dir)
-    print(f"Saved: {args.output_dir / 'result.json'}")
-
-
 def prepare_media_main(argv):
     from src.datasets.baxter.media import prepare_media
 
@@ -82,19 +59,6 @@ def prepare_media_main(argv):
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     prepare_media(args.rgb_report, args.archive, args.output)
-    print(f"Saved: {args.output}")
-
-
-def detect_objects_main(argv):
-    from src.datasets.baxter.objects import detect_objects
-
-    parser = _pilot_parser("Save YOLO detections on the Baxter pilot")
-    parser.add_argument("--media", type=Path, required=True)
-    parser.add_argument("--weights", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--device", default="0")
-    args = parser.parse_args(argv)
-    detect_objects(args.rgb_report, args.media, args.weights, args.output, device=args.device)
     print(f"Saved: {args.output}")
 
 
@@ -118,17 +82,15 @@ def compare_transfer_main(argv):
     print(f"Saved: {args.output_dir / 'result.json'}")
 
 
-def evaluate_ablation_main(argv):
-    from src.datasets.baxter.ablation import evaluate_ablation
+def evaluate_sensors_main(argv):
+    from src.datasets.baxter.sensor_evaluation import evaluate_sensors
 
-    parser = _pilot_parser("Compare RGB, single and ordered KG rules, YOLO and audio on Baxter")
+    parser = _pilot_parser("Compare Baxter RGB with single and ordered sensor rules")
     parser.add_argument("--media", type=Path, required=True)
-    parser.add_argument("--yolo-report", type=Path, required=True)
-    parser.add_argument("--audio-report", type=Path, required=True)
     parser.add_argument("--phase-rules", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
-    evaluate_ablation(args.rgb_report, args.media, args.yolo_report, args.audio_report, args.phase_rules, args.output)
+    evaluate_sensors(args.rgb_report, args.media, args.phase_rules, args.output)
     print(f"Saved: {args.output}")
 
 

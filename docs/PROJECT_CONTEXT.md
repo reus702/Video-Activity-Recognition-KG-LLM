@@ -6,15 +6,15 @@ Master's thesis: investigate whether structured robotic knowledge (KnowRob) and 
 
 1. Video analysis: extract overlapping wrist RGB windows. A trained linear head on a frozen wrist R(2+1)D encoder predicts nine phases learned from timestamped REASSEMBLE annotations.
 2. Action recognition: the selected hybrid pipeline ranks PICK, PLACE, INSERT and REMOVE with prototypes built from frozen Kinetics R(2+1)D-18 embeddings. The supervised checkpoint provides a comparison.
-3. Knowledge retrieval: variant 4 uses exported KnowRob associations between single phases, ordered phase pairs and macroactions. Preferred macroaction successors belong to the historical static comparison.
+3. Knowledge retrieval: variant 4 uses exported KnowRob associations between single phases, ordered phase pairs and macroactions.
 4. LLM reasoning: an optional replay pilot passes saved visual candidates and timestamped KnowRob evidence to a Qwen3 model through Ollama. A later experiment can add full recording history.
 5. Evaluation: compare video alone, video with single-phase evidence and video with ordered-phase evidence on the same held-out recordings. The LLM pilot starts on validation.
 
-`docs/Pipeline.pdf` documents the original proposal. The current scope is
-four-class action recognition on REASSEMBLE without training an object detector.
-Baxter remains a possible second dataset. The selected `hand` experiment
-uses phases predicted from RGB. The Windows runbook and session handoff
-are in [PHASES_WINDOWS.md](PHASES_WINDOWS.md).
+`docs/Pipeline.pdf` documents the original proposal. The active datasets
+are REASSEMBLE and Baxter. REASSEMBLE uses phases predicted from wrist RGB.
+Baxter compares action recognition on whole clips with cues predicted from
+RGB or measured by robot sensors. The [Windows runbook](PHASES_WINDOWS.md)
+and the [Baxter comparison](BAXTER_COMPARISON.md) describe their commands.
 The [thesis summary](PIPELINE_TESI.md) maps the current data flow, models,
 results and saved artifacts. This context also records earlier experiments.
 
@@ -1038,7 +1038,7 @@ See `docs/FEW_SHOT_BASELINE.md` for both PowerShell commands.
   presegmented behaviors in this blue-container subset.
   Report `outputs/baxter_comparison_20261207/rgb_motion_diagnostic_20261207.json`.
 
-## Optional REASSEMBLE telemetry bonuses — 2026-12-08
+## Historical REASSEMBLE telemetry bonuses — 2026-12-08
 
 - Added a separate REASSEMBLE ontology that KnowRob verified and exported.
   `ObjectHeld → HeldObjectRising` supports PICK and
@@ -1063,7 +1063,7 @@ See `docs/FEW_SHOT_BASELINE.md` for both PowerShell commands.
   passed. The verified export, per-window ranking trace and progress log
   are in `outputs/reassemble_telemetry_20261208/`.
 
-## REASSEMBLE force-based REMOVE bonus — 2026-12-08
+## Historical REASSEMBLE force-based REMOVE bonus — 2026-12-08
 
 - Added one optional KnowRob rule, `PullAgainstResistance →
   ContinuedPullAfterForceDrop`, supporting REMOVE. It uses compensated
@@ -1200,3 +1200,58 @@ See `docs/FEW_SHOT_BASELINE.md` for both PowerShell commands.
 - All 48 software tests passed. The runnable command and tables are in
   [Baxter comparison](BAXTER_COMPARISON.md). Results and alignment are in
   `outputs/baxter_temporal_cues_verified_20261208/`.
+
+## REASSEMBLE telemetry experiment archived
+
+- Removed the REASSEMBLE sensor experiment command, its KnowRob export
+  options, the sensor extraction and replay modules, the two extension
+  ontologies and their dedicated tests. REASSEMBLE uses RGB predictions
+  and `reassemble_phases.ttl` for knowledge-based ranking.
+- The saved telemetry comparisons remain available under
+  `outputs/reassemble_telemetry_20261208/` and
+  `outputs/reassemble_telemetry_remove_20261208/`. Baxter retains its own
+  sensor pipeline and KnowRob rules.
+
+## Streamlit timestamp diagnostic
+
+- Ran the automatic segmentation with Qwen disabled on one held-out
+  REASSEMBLE wrist recording and a Baxter demo made by joining `pick`
+  and `drop` clips. Matched predictions to references by action label
+  and temporal overlap. REASSEMBLE annotation times were mapped to MP4
+  time through the original camera timestamps and decoded frame indices.
+- Across the three REASSEMBLE matches, the mean absolute errors were
+  9.99 s at onset and 4.30 s at end. Across the two Baxter matches,
+  they were 2.17 s and 2.80 s. None of the five matches reached temporal
+  IoU 0.50. This was a two-video diagnostic. The timelines, reference
+  intervals and scoring method are in `outputs/video_demo/timestamp_pilot.json`.
+
+## Repository cleanup before adding a dataset
+
+- Archived the Baxter YOLO and window experiments. Removed the object
+  detector, the experimental training of temporal cues, the comparison
+  of sliding windows on isolated Baxter clips and their dedicated tests.
+  The original implementations are in Git revision `b27c4ae` and their
+  saved results are referenced in the [Baxter comparison](BAXTER_COMPARISON.md).
+- The `baxter evaluate-sensors` command generates the sensor comparison
+  consumed by visual cue training and Qwen replay. It uses the RGB pilot,
+  robot state cache and KnowRob rules. Existing reports from the earlier
+  multimodal comparison still supply the same inputs to those consumers.
+- Removed the historical preferred-successor edges from the active
+  REASSEMBLE ontology of action classes. The phase ontology remains the
+  source of ranking rules.
+- All 40 remaining tests passed. The new sensor report reproduced the
+  historical Baxter rankings and 99.05% test accuracy. Retraining the
+  visual head reproduced 98.10% test accuracy and the Qwen dry run
+  selected the same two clips. The Streamlit upload flow recognized
+  `PICK` on the REASSEMBLE sample and `drop` on the Baxter sample.
+
+## Local output cleanup
+
+- Removed 165 reviewed files from local `outputs/`, including the 137
+  wrist MP4 copies verified by SHA-256 against the SSD. The local wrist
+  plan, manifests and timestamp arrays remain available. The wrist MP4s
+  are in `E:/outputs/visual_reassemble_hand`.
+- Ran a single REASSEMBLE training epoch with `train-visual --rgb-dir`
+  against the SSD videos and the original local plan. All 40 software
+  tests passed. Streamlit recognized `PICK` and `drop` on the sample
+  uploads after removing the local copies.
