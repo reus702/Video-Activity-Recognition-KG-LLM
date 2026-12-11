@@ -11,6 +11,7 @@ from src.common.feature_extraction import VIDEO_WEIGHTS
 from src.common.phase_rules import phase_support, rerank_phases
 from src.common.prototype_classifier import PrototypeClassifier
 from src.common.uploaded_media import audio_track, encode_intervals, video_times, wav_interval
+from src.datasets.atlas_dione.demo import atlas_timeline, load_atlas_profile
 from src.datasets.baxter.audio import FEATURE_NAMES, audio_features
 from src.datasets.baxter.knowledge import graph_rules
 from src.datasets.baxter.telemetry import uploaded_telemetry_evidence
@@ -40,6 +41,8 @@ def _classifier(vectors):
 def load_profile(dataset, root=ROOT):
     """Load dataset-specific prototypes and graph evidence adapters."""
     root = Path(root) / "outputs"
+    if dataset == "Atlas Dione":
+        return load_atlas_profile(root)
     if dataset == "Baxter":
         rgb_path = root / "baxter_rgb_pilot_20261206_141314/result.json"
         rgb = _read(rgb_path)
@@ -110,6 +113,8 @@ def merge_predictions(window_predictions, duration):
 
 
 def _ranking(profile, tensor):
+    if "atlas_classifier" in profile:
+        return profile["atlas_classifier"].rank(tensor)
     classifier = profile["classifier"]
     return classifier.predict(tensor.numpy(), len(classifier.prototypes))
 
@@ -174,20 +179,30 @@ def analyze_video(path, dataset, profile, encoder, *, auto_segment=False, use_re
     if baxter_telemetry is not None and (dataset != "Baxter" or auto_segment or "sensor_weights" not in profile):
         raise ValueError("La telemetria Baxter è disponibile per una singola clip con il profilo addestrato.")
     measured = uploaded_telemetry_evidence(*baxter_telemetry, duration) if baxter_telemetry is not None else None
-    use_visual_cues = dataset == "Baxter" and baxter_cues and not auto_segment and "cue_head" in profile
+    use_visual_cues = dataset == "Baxter" and baxter_cues and measured is None and "cue_head" in profile
     if auto_segment:
         if progress:
             progress("Ricerca delle azioni nel video")
         windows = encode_intervals(path, times, sliding_intervals(0.0, duration), encoder.model, device)
         intervals = merge_predictions([(start, end, _ranking(profile, vector))
                                        for (start, end, _), vector in windows], duration)
+        labels = {item["label"] for item in intervals} - {"INCERTA"}
+        # A short clip needs evidence for two distinct actions before it is split.
+        if not labels or (duration <= 2 * WINDOW_SECONDS + STRIDE_SECONDS and len(labels) == 1):
+            intervals = [{"start": 0.0, "end": duration, "label": None}]
     else:
         intervals = [{"start": 0.0, "end": duration, "label": None}]
     spans = [(item["start"], item["end"]) for item in intervals if item["label"] != "INCERTA"]
     if progress:
         progress("Classificazione RGB e recupero delle evidenze")
-    vectors = {(start, end): vector for (start, end, _), vector in
+    sampled = {(start, end): (timestamps, vector) for (start, end, timestamps), vector in
                encode_intervals(path, times, spans, encoder.model, device)}
+    if dataset == "Atlas Dione":
+        timeline, used_motion = atlas_timeline(path, times, intervals, sampled, profile, device, automatic=auto_segment)
+        sources = ["video_rgb", "tool_motion"] if used_motion else ["video_rgb"]
+        return {"dataset": dataset, "duration": duration, "inference_sources": sources,
+                "automatic_segmentation": auto_segment, "timeline": timeline, "notes": []}
+    vectors = {interval: vector for interval, (_, vector) in sampled.items()}
     events = _phase_events(profile, path, times, vectors.keys(), device) if "phase_model" in profile else {}
     notes = []
     track = None

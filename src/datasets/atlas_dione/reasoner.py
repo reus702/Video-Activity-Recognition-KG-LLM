@@ -52,7 +52,7 @@ def export_timelines(rgb, kg_rank, final_rank, graph_trace, protocol, recordings
         rgb_scores = {candidate["action"]: candidate["score"] for candidate in rgb_rows[cid]["candidates"]}
         kg_scores = {candidate["action"]: candidate["score"] for candidate in graph_row["candidates"]}
         timelines[row["recording_id"]].append({
-            "start": row["start_seconds"], "end": row["end_seconds"],
+            "clip_id": cid, "start": row["start_seconds"], "end": row["end_seconds"],
             "action": row["candidates"][0]["action"], "rgb_top": rgb_rows[cid]["candidates"][0]["action"],
             "kg_top": graph_row["candidates"][0]["action"],
             "candidates": [{"action": candidate["action"], "score": candidate["score"], "rgb_score": rgb_scores[candidate["action"]],

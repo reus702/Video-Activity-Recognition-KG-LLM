@@ -3,8 +3,12 @@ import unittest
 from pathlib import PurePosixPath
 from zipfile import ZipFile
 
+import numpy as np
+
+from src.common.clip_reasoner import decision_from_response
 from src.datasets.atlas_dione.annotations import ACTIONS, _parse_workbook, max_cross_action_overlap
 from src.datasets.atlas_dione.experiment import subject_split
+from src.datasets.atlas_dione.llm_review import _payload
 
 
 class AtlasDioneTests(unittest.TestCase):
@@ -38,3 +42,32 @@ class AtlasDioneTests(unittest.TestCase):
         for partition, minimum in (("support", 2), ("validation", 1), ("test", 1)):
             self.assertGreaterEqual(sum(x["ground_truth"] == "Pull Off" and x["subject_id"] in split[partition]
                                         for x in clips), minimum)
+
+    def test_atlas_revision_requires_a_specific_local_citation(self):
+        row = {"start": 2.0, "end": 5.0, "action": "UVA Pull Through", "kg_top": "UVA Pull Through",
+               "rgb_top": "UVA Pick Up", "clip_id": "private_id", "ground_truth": "private_label",
+               "candidates": [{"action": label, "score": .5, "rgb_score": .5, "kg_score": .5}
+                              for label in ("UVA Pull Through", "UVA Pick Up")],
+               "evidence": [{"id": "ordered", "supports": "UVA Pull Through",
+                             "phases": ["UVA Pick Up", "UVA Pull Through"], "bonus": .08, "observations": []}]}
+        payload, locked = _payload(row, np.array([.5, 0]))
+        self.assertFalse(locked)
+        self.assertNotIn("clip_id", payload)
+        self.assertNotIn("ground_truth", payload)
+        decision = {"decision": "change", "action": "UVA Pick Up", "explanation": "", "evidence_ids": ["local_crop_head"]}
+        self.assertEqual(decision_from_response(decision, payload)["status"], "blocked")
+        self.assertEqual(decision_from_response(decision, payload, protect_ordered=False)["status"], "change")
+        without_evidence = {**decision, "evidence_ids": ["ordered"]}
+        self.assertEqual(decision_from_response(without_evidence, payload, protect_ordered=False)["status"], "blocked")
+        weak, _ = _payload(row, np.array([.1, 0]))
+        self.assertEqual(decision_from_response(decision, weak, protect_ordered=False)["status"], "blocked")
+
+    def test_atlas_protocol_protects_the_pipeline_action(self):
+        row = {"start": 2.0, "end": 5.0, "action": "Pull Off", "kg_top": "Pull Through", "rgb_top": "Pull Through",
+               "candidates": [{"action": label, "score": .5, "rgb_score": .5, "kg_score": .5}
+                              for label in ("Pull Off", "Pull Through")],
+               "evidence": [{"id": "pull_protocol", "supports": "Pull Off", "phases": ["Sesta posizione"],
+                             "bonus": .08, "observations": []}]}
+        payload, locked = _payload(row, None)
+        self.assertTrue(locked)
+        self.assertFalse(any(item["can_revise"] for item in payload["evidence"]))

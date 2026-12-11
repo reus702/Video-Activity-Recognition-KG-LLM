@@ -1,23 +1,22 @@
 # Analisi video con Streamlit
 
-L'app locale carica un video, permette di scegliere REASSEMBLE o
-Baxter e mostra azioni, intervalli, evidenze e punteggi. Qwen via
-Ollama può rivedere il risultato e rispondere alla domanda digitata
-nella chat. La tabella e il JSON conservano i timestamp prodotti dalla
-pipeline.
+L'app locale analizza il video caricato con il profilo REASSEMBLE,
+Baxter o Atlas Dione. La chat riporta l'etichetta originale accanto
+alla descrizione in italiano e indica i tempi quando la domanda li
+chiede. La timeline scaricabile conserva etichette e intervalli stimati.
 
 ## Avvio in PowerShell
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-demo.txt
 ollama list
-.\.venv\Scripts\python.exe -B -m streamlit run streamlit_app.py --server.address 127.0.0.1 --server.headless true --browser.gatherUsageStats false
+.\.venv\Scripts\python.exe -B -m streamlit run streamlit_app.py --server.address 127.0.0.1 --server.port 8502 --server.headless true --browser.gatherUsageStats false
 ```
 
-Il modello locale è `qwen3:4b-instruct-2507-q4_K_M`. Il pulsante di
-revisione Qwen si può disattivare. L'app usa gli artefatti degli
-esperimenti esistenti in `outputs/`, oltre ai prototipi esportati in
-`outputs/video_demo/reassemble_prototypes.json`.
+Il modello `qwen3:4b-instruct-2507-q4_K_M` risponde automaticamente
+alle domande. Per REASSEMBLE e Baxter è attiva anche la revisione
+vincolata delle classi. Atlas Dione usa Qwen per descrivere le azioni
+decise dalla pipeline. L'app usa gli artefatti in `outputs/`.
 
 Il comando seguente crea il file dei prototipi REASSEMBLE dal supporto
 già selezionato. Usarlo quando il file dei prototipi manca.
@@ -33,26 +32,15 @@ già selezionato. Usarlo quando il file dei prototipi manca.
 | Profilo | Evidenze disponibili sul file caricato |
 |---|---|
 | REASSEMBLE | Macroazioni e sottoazioni da RGB. Le fasi predette alimentano il grafo. Usare preferibilmente l'inquadratura al polso. |
-| Baxter | Macroazioni e indizi di manipolazione da RGB per una clip con una singola azione. Il rilevatore cerca l'indizio acustico di `drop`. Il bonus audio è 0 e l'indizio può essere citato come osservazione. Usare preferibilmente la camera sulla testa. |
+| Baxter | Indizi di manipolazione predetti dal video su ogni intervallo. L'audio può fornire un indizio di caduta, se presente. Usare preferibilmente la camera sulla testa. |
+| Atlas Dione | Prototipi e testa supervisionata riconoscono le azioni. La pipeline usa la sequenza tra azioni e, quando entrambe le alternative riguardano il numero di bracci, misura il movimento delle pinze. |
 
-Con **Baxter → Una singola azione**, **Indizi dal video** usa la testa
-in `outputs/baxter_visual_cues_20261208/head.json`. **Baseline RGB**
-consente il confronto diretto. **Telemetria della clip** accetta i due
-JSON originali `robot_end_effector_left_gripper_state.json` e
-`robot_limb_left_endpoint_state.json` della stessa clip. Nell'app gli
-indizi dei sensori si riferiscono alla clip intera. L'ordine delle
-osservazioni deriva dal clock del robot. Nella modalità con più azioni,
-il modello Baxter usa RGB e l'eventuale indizio acustico.
-
-Per il confronto delle azioni tra i tre modi, disattivare Qwen.
-Vedere i [risultati Baxter con indizi da video](BAXTER_COMPARISON.md#indizi-predetti-dal-video-con-supervisione-telemetrica).
-
-Il video caricato viene decodificato in memoria. Qwen riceve punteggi,
-intervalli e osservazioni. La modalità **Una singola azione** classifica
-l'intera clip. La modalità **Più azioni** usa finestre da 3 s con passo
-1,5 s e unisce finestre adiacenti con la stessa predizione. I confini
-sono stime e la modalità è sperimentale, con nessuna classe dedicata
-all'inattività.
+La ricerca delle azioni parte automaticamente da finestre da 3 s con
+passo di 1,5 s. Finestre adiacenti con la stessa predizione si uniscono.
+Una clip breve viene classificata interamente quando le finestre
+indicano una sola azione. Il numero di azioni e i confini sono stime.
+La testa visiva Baxter è in
+`outputs/baxter_visual_cues_20261208/head.json`.
 
 ## Replay Baxter con KnowRob e Qwen
 
@@ -74,13 +62,11 @@ Qwen ha confermato l'unica clip selezionata in validazione e le due
 selezionate nel test. Il test complessivo del seed 0 è rimasto al
 99,05% di accuracy e Macro-F1.
 
-## Replay Atlas Dione con Qwen
+## Replay offline Atlas Dione
 
-La pagina **Atlas Dione** legge le predizioni già calcolate sul test
-e mostra una registrazione alla volta. Qwen risponde alle domande
-usando la timeline, i timestamp originali e le evidenze attivate.
-Le etichette di riferimento e gli identificativi delle registrazioni
-restano fuori dalla richiesta al modello.
+Il replay riproduce le predizioni del test usando gli intervalli annotati.
+Esporta le azioni predette, i timestamp e gli indizi associati a ciascuna
+registrazione.
 
 ```powershell
 .\.venv\Scripts\python.exe -B main.py atlas_dione replay-without-overlap `
@@ -93,14 +79,33 @@ restano fuori dalla richiesta al modello.
   --output-dir outputs/atlas_dione_streamlit_replay
 ```
 
-Il comando scrive in una nuova directory. La pagina usa
-`outputs/atlas_dione_streamlit_replay/reasoner_replay.json`. Per una
-nuova prova salva il replay in una directory libera. Il protocollo
+Il comando salva `reasoner_replay.json` in una nuova directory. Per
+ripetere la prova usa un percorso di output libero. Il protocollo
 `Pull Off` si applica quando la registrazione ha tutti gli intervalli
 richiesti e le predizioni soddisfano la sua condizione.
 
-Il profilo Atlas Dione per nuovi video richiede il caricamento dei
-prototipi e della testa, YOLO sul video caricato e intervalli ottenuti
-dal video o forniti dall'utente. Il replay usa le annotazioni come
-confini degli intervalli e serve a verificare il flusso che porta le
-evidenze al reasoner.
+Il profilo Atlas Dione nella pagina di caricamento stima gli intervalli
+dal video. Il replay usa i confini annotati e rende disponibile anche
+il protocollo `Pull Off` per gli esercizi completi già segmentati.
+
+### Revisione sperimentale delle azioni Atlas Dione
+
+Per ripetere la validazione, usa il comando di replay sopra con
+`--partition validation --output-dir outputs/atlas_dione_reasoner_validation_input`.
+Poi esegui il reasoner usando la testa binaria sui ritagli delle pinze.
+Il comando accetta anche `--dry-run` per ispezionare i prompt senza
+contattare Ollama.
+
+```powershell
+.\.venv\Scripts\python.exe -B main.py atlas_dione evaluate-llm `
+  --replay outputs/atlas_dione_reasoner_validation_input `
+  --baseline-dir outputs/atlas_dione_rgb_baseline `
+  --tip-run outputs/atlas_dione_tip_head_pick_pull `
+  --output-dir outputs/atlas_dione_reasoner_validation_rerun
+```
+
+Il filtro seleziona i disaccordi fra RGB e scelta finale della pipeline.
+Consente un cambio solo per la coppia UVA presa e trazione e con una
+citazione specifica della testa locale. Il protocollo `Pull Off` mantiene
+la propria scelta. Il comando salva in un report il risultato originale
+e quello rivisto.

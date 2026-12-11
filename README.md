@@ -22,7 +22,7 @@ Use the dataset name in new commands. Baxter's current commands and historical e
 
 ## REASSEMBLE thesis pipeline
 
-The local [Streamlit video demo](docs/VIDEO_DEMO.md) analyzes uploaded videos with either dataset profile and can answer questions through Qwen.
+The local [Streamlit video demo](docs/VIDEO_DEMO.md) analyzes uploads with REASSEMBLE, Baxter or Atlas Dione and answers questions through Qwen.
 
 The main `hand` experiment uses macroaction prototypes and KnowRob rules
 over single and ordered phases predicted from wrist RGB. Run

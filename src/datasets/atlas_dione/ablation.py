@@ -108,7 +108,8 @@ def _intervene(rows, mode, full_rankings, previous, temporal, *, rules=None, mot
         predictions.append({**row, "candidates": ranked})
         baseline = original[cid][0]["action"]
         if bonus or motion_bonus or before_temporal != baseline or ranked[0]["action"] != baseline:
-            decisions.append({"clip_id": cid, "ground_truth": row["ground_truth"],
+            decisions.append({"clip_id": cid,
+                              **({"ground_truth": row["ground_truth"]} if "ground_truth" in row else {}),
                               "baseline": baseline, "before_temporal": before_temporal,
                               "selected": ranked[0]["action"], "previous_clip_id": previous_id,
                               "previous_rgb_action": previous_action, "gap_seconds": gap, "bonus": bonus,

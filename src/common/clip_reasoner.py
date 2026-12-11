@@ -1,4 +1,5 @@
 import json
+import re
 
 from src.common.ollama import MODEL, request
 
@@ -11,10 +12,74 @@ PROMPT = (
     "timestamp, regole o misure. Rispondi nel formato richiesto, con una spiegazione breve in italiano."
 )
 SUMMARY_PROMPT = (
-    "Rispondi in italiano alla richiesta sull'analisi di un video di manipolazione. "
-    "Usa solo gli intervalli, le azioni e gli indizi forniti. Riporta i tempi come sono indicati. "
-    "Se il dato richiesto manca, dichiaralo. I punteggi non sono probabilita'."
+    "Descrivi in italiano, con frasi brevi e naturali, che cosa succede nel video. Se la domanda riguarda l'intero "
+    "video, riporta tutte le azioni riconosciute nell'ordine in cui avvengono. Per ogni azione che descrivi, "
+    "riporta sempre l'etichetta esatta del campo `nome`, rispettando maiuscole e minuscole, accanto alla descrizione. "
+    "Per esempio, scrivi «Il robot solleva l'oggetto (`pick`)». Usa gli indizi disponibili per i dettagli pertinenti "
+    "alla domanda. Riporta i tempi solo se la domanda li chiede. Usa i valori forniti in secondi dall'inizio del video "
+    "e presentali come stime se `tempi_approssimativi` è vero. "
+    "Parla del robot o della pinza se il soggetto non e' specificato. "
+    "Evita punteggi, probabilita', nomi di modelli e dettagli della pipeline. "
+    "Usa esclusivamente le informazioni fornite. Indica `INCERTA` come un tratto in cui l'azione resta incerta."
 )
+
+ACTION_NAMES = {
+    "PICK": "Prende l'oggetto", "PLACE": "Appoggia l'oggetto", "INSERT": "Inserisce il componente",
+    "REMOVE": "Rimuove il componente", "look": "Osserva l'oggetto", "grasp": "Afferra l'oggetto",
+    "pick": "Solleva l'oggetto", "hold": "Tiene fermo l'oggetto", "shake": "Scuote l'oggetto",
+    "lower": "Abbassa l'oggetto", "drop": "Lascia cadere l'oggetto", "push-fast": "Spinge l'oggetto rapidamente",
+    "1 arm placing": "Posiziona con un braccio", "2 arms placing": "Posiziona con due bracci",
+    "Placing Rings": "Posiziona gli anelli", "Placing Rings 2 arms": "Posiziona gli anelli con due bracci",
+    "Pull Off": "Conclude l'esercizio di passaggio del filo", "Pull Through": "Tira il filo attraverso il passaggio",
+    "Suture Pick Up": "Afferra l'ago o il filo", "UVA Pick Up": "Afferra l'ago o il filo",
+    "Suture Pull Through": "Fa passare il filo tirandolo", "UVA Pull Through": "Fa passare il filo tirandolo",
+    "Suture Tie": "Annoda il filo", "UVA Tie": "Annoda il filo", "INCERTA": "Azione incerta",
+}
+OBSERVATION_NAMES = {
+    "Grasp": "La pinza afferra l'oggetto", "Approach": "La pinza si avvicina",
+    "Align": "La pinza allinea il componente", "Lift": "L'oggetto si solleva",
+    "Release": "La pinza rilascia l'oggetto", "Pull": "La pinza tira il componente",
+    "Push": "La pinza spinge il componente", "Twist": "La pinza ruota il componente",
+    "Nudge": "La pinza sposta leggermente il componente",
+    "GripperClosing": "La pinza si chiude", "GripperOpening": "La pinza si apre",
+    "HeldObjectRising": "L'oggetto tenuto dalla pinza sale", "StableHeldObject": "L'oggetto resta fermo nella pinza",
+    "OscillatingHeldObject": "L'oggetto tenuto dalla pinza oscilla",
+    "HeldObjectDescending": "L'oggetto tenuto dalla pinza scende",
+    "ObjectSeparating": "L'oggetto si separa dalla pinza", "ObjectHeld": "La pinza tiene l'oggetto",
+    "DropAcousticCue": "Si sente un suono compatibile con una caduta",
+    "RapidLateralDisplacement": "L'oggetto si sposta rapidamente di lato",
+    "ApproachObject": "La pinza si avvicina all'oggetto", "SideContact": "La pinza tocca l'oggetto di lato",
+    "InspectionPause": "Il robot si ferma a osservare l'oggetto", "ViewDirectedAtObject": "La vista è orientata verso l'oggetto",
+    "Movimento di entrambe le pinze": "Entrambe le pinze si muovono",
+}
+TIME_REQUEST = re.compile(r"\b(?:timestamp\w*|orar[io]|quand[oa]|temp[oi]|second[oi]|minut[oi]|durat[ae]|"
+                          r"intervall[oi]|inizia\w*|finisce|termina\w*|a che punto|da che momento)\b|\d+:\d+", re.I)
+
+
+def display_action(label):
+    return ACTION_NAMES.get(label, label.replace("_", " "))
+
+
+def requests_timestamps(question):
+    return bool(TIME_REQUEST.search(question))
+
+
+def _plain_observations(row):
+    cues = []
+    for evidence in row.get("evidence", ()):
+        if evidence["supports"] != row["action"]:
+            continue
+        for item in evidence.get("observations", ()):
+            phase = item["phase"]
+            if item.get("source") == "Predizione RGB precedente" and phase in ACTION_NAMES:
+                plain = f"Nella parte precedente era stata riconosciuta questa azione: {display_action(phase).lower()}"
+            elif evidence.get("id") == "pull_protocol":
+                plain = phase
+            else:
+                plain = OBSERVATION_NAMES.get(phase)
+            if plain and plain not in cues:
+                cues.append(plain)
+    return cues
 
 
 def build_payload(visual, ranking, matches, rules, *, nonvoting_sources=()):
@@ -42,7 +107,7 @@ def build_payload(visual, ranking, matches, rules, *, nonvoting_sources=()):
             "evidence": evidence}
 
 
-def decision_from_response(response, payload):
+def decision_from_response(response, payload, *, protect_ordered=True):
     baseline = payload["kg_top"]
     fallback = {"status": "invalid", "action": baseline, "evidence_ids": [], "explanation": ""}
     if not isinstance(response, dict) or set(response) != {"decision", "action", "evidence_ids", "explanation"}:
@@ -59,13 +124,13 @@ def decision_from_response(response, payload):
     specific = [key for key in supports if evidence[key]["can_revise"] and baseline not in evidence[key]["shared_with"]]
     baseline_ordered = any(item["supports"] == baseline and len(item["phases"]) == 2 and action not in item["shared_with"]
                            for item in evidence.values())
-    if status == "change" and (not specific or (baseline_ordered and
+    if status == "change" and (not specific or (protect_ordered and baseline_ordered and
                                                 not any(len(evidence[key]["phases"]) == 2 for key in specific))):
         return {**fallback, "status": "blocked"}
     return {"status": status, "action": action, "evidence_ids": supports, "explanation": explanation}
 
 
-def review_clip(payload, model=MODEL, timeout=60):
+def review_clip(payload, model=MODEL, timeout=60, *, prompt=PROMPT, protect_ordered=True, max_tokens=192):
     schema = {"type": "object", "additionalProperties": False,
               "required": ["decision", "action", "evidence_ids", "explanation"],
               "properties": {"decision": {"enum": ["keep", "change", "uncertain"]},
@@ -73,17 +138,19 @@ def review_clip(payload, model=MODEL, timeout=60):
                              "evidence_ids": {"type": "array", "items": {"type": "string"}},
                              "explanation": {"type": "string"}}}
     try:
-        raw = _chat(model, PROMPT, payload, timeout, schema, 192)
+        raw = _chat(model, prompt, payload, timeout, schema, max_tokens)
     except (OSError, KeyError, TypeError, ValueError):
         return {"status": "backend_error", "action": payload["kg_top"], "evidence_ids": [], "explanation": ""}
-    return decision_from_response(raw, payload)
+    return decision_from_response(raw, payload, protect_ordered=protect_ordered)
 
 
 def answer_video(question, timeline, model=MODEL, timeout=90, *, inference_sources=(), automatic=False):
-    compact = [{"start": round(row["start"], 3), "end": round(row["end"], 3), "action": row["action"],
-                "evidence": row.get("evidence", [])} for row in timeline]
-    payload = {"domanda": question, "fonti": list(inference_sources),
-               "confini_stimati": automatic, "intervalli": compact}
+    include_times = requests_timestamps(question)
+    compact = [{"azione": display_action(row["action"]), "nome": row["action"], "indizi": _plain_observations(row),
+                **({"inizio_s": round(row["start"], 3), "fine_s": round(row["end"], 3)} if include_times else {})}
+               for row in timeline]
+    payload = {"domanda": question, "audio_disponibile": "audio" in inference_sources,
+               "tempi_approssimativi": include_times and automatic, "sequenza": compact}
     response = _chat(model, SUMMARY_PROMPT, payload, timeout,
                      {"type": "object", "required": ["answer"], "properties": {"answer": {"type": "string"}}}, 420)
     if not isinstance(response["answer"], str) or not response["answer"].strip():

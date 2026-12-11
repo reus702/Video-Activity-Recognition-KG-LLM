@@ -1628,3 +1628,88 @@ See `docs/FEW_SHOT_BASELINE.md` for both PowerShell commands.
   uploaded Atlas Dione videos is pending. The Qwen smoke test
   explained the `Pull Off` prediction at 36.97–46.57 s using
   its sixth position in the exercise.
+
+## ATLAS Dione experimental Qwen revision
+
+- `atlas_dione evaluate-llm` compares the original fusion and KG
+  decision with Qwen on disagreements. The separately trained
+  binary crop head can support an alternative UVA action at a
+  local margin of at least 0.25. Existing graph evidence and the
+  pull protocol remain available as context. The pull protocol
+  blocks revisions of its own decisions. The shared validator
+  requires a valid alternative-specific citation.
+- Validation contained 214 clips and 32 disagreements. Eight had
+  eligible alternative evidence and were reviewed. Qwen accepted
+  the local alternative in all eight, matching the deterministic
+  local-head comparison. Three changes were corrections and four
+  were regressions. Accuracy fell from 74.77% to 74.30% and
+  Macro-F1 from 67.98% to 67.68%. Revision remains an ablation and
+  was not run on the test split.
+- Streamlit displays the experimental validation alongside the
+  saved test replay. The verified Ollama report and the timeline
+  retaining original and revised choices are in
+  `outputs/atlas_dione_reasoner_validation_verified/`.
+
+## ATLAS Dione Qwen test replay
+
+- The validation policy was replayed on the 187 test clips with
+  overlaps up to one second. There were 35 disagreements, and Qwen
+  changed all 12 with eligible alternative evidence. Six changes
+  corrected an error and six introduced one. Accuracy stayed at
+  81.82% and Macro-F1 changed from 78.36% to 78.19%.
+- The 208-clip replay had 38 disagreements and the same 12 eligible
+  requests with identical payloads. It reused their verified Qwen
+  responses and recomputed metrics on all clips. Accuracy stayed at
+  81.73% and Macro-F1 changed from 76.69% to 76.55%.
+- In both replays, the predictions after Qwen matched the diagnostic
+  that follows the local head on eligible clips. Results are in
+  `outputs/atlas_dione_reasoner_test_light/` and
+  `outputs/atlas_dione_reasoner_test_full/`.
+
+## ATLAS Dione rule timing audit
+
+- Ground-truth interval pairs were counted independently of inference.
+  For `UVA Pick Up → UVA Pull Through`, the target followed 45/56
+  support, 31/37 validation and 36/51 test pairs in the allowed
+  interval from −1 s to under 2 s. On test, it followed 19/22
+  overlapping pairs, 16/23 with a gap under 1 s, and 1/6 with
+  a gap from 1 to under 2 s. The exact threshold is empirical.
+- On the 187-clip supervised fusion replay, the five temporal rules
+  corrected and regressed respectively 18/5, 2/1, 2/1, 2/0 and
+  0/0 decisions in ontology order. The motion rule regressed one
+  decision. The pull protocol corrected one. The final confusion
+  matrix matches the stored reference.
+- A UVA threshold of 0.5 s won the validation sensitivity sweep
+  but lowered test accuracy and Macro-F1 to 79.68% and 77.13%.
+  The existing 2 s threshold scored 81.82% and 78.36%. Limiting
+  the longer rules to 15 s increased validation Macro-F1 and left
+  test accuracy and Macro-F1 unchanged. A minimum margin on the previous RGB
+  prediction did not improve validation. The audit used no Qwen.
+  Results are in `outputs/atlas_dione_rule_timing_audit/result.json`.
+
+## Streamlit automatic video analysis for three datasets
+
+- The upload page selects REASSEMBLE, Baxter or Atlas Dione. It
+  detects action intervals automatically from overlapping 3 s
+  windows and classifies a short clip as a whole when the windows
+  support just one label. Baxter uses its learned visual cues on
+  each classified interval.
+- Atlas Dione loads the verified fused classifier and applies
+  the temporal and movement rules directly to uploaded videos.
+  The pull protocol is available in the separate annotated replay.
+  Atlas predictions feed the Qwen summary with the selected
+  no-revision evaluation policy.
+- All three profiles use the local Qwen summary. The prompt receives
+  action descriptions and human-readable observations. Times are
+  supplied on request. The app hides the score and rule diagnostics
+  and retains a downloadable timeline with action names and times.
+  Checks on the provided uploads recovered REASSEMBLE `PICK`,
+  Baxter `drop`, multiple actions on the Baxter timeline sample,
+  and a live Atlas Dione timeline.
+- Atlas Dione is selectable in the upload page. The earlier Streamlit
+  replay page was removed from navigation. The annotated replay
+  remains available through its CLI and saved results.
+- The upload chat pairs each action description with its exact label.
+  The label is also available in the fallback and downloadable timeline.
+  The Baxter timeline sample returned `pick` and `drop` in order with
+  the live Qwen model.

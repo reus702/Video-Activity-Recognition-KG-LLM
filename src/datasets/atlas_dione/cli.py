@@ -99,6 +99,7 @@ def replay_without_overlap_main(argv):
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--min-overlap-seconds", type=float, default=0.0, help="Exclude pairs with overlap above this value")
     parser.add_argument("--export-timeline", action="store_true", help="Export prediction-only timelines for Atlas Dione Streamlit replay")
+    parser.add_argument("--partition", choices=("validation", "test"), default="test")
     args = parser.parse_args(argv)
 
     import torch
@@ -108,11 +109,27 @@ def replay_without_overlap_main(argv):
     torch.set_num_threads(1)
     results = replay_without_overlap(args.baseline_dir, args.action_run, args.kg_rules, args.motion,
                                      args.output_dir, minimum_seconds=args.min_overlap_seconds,
-                                     export_timeline=args.export_timeline)
-    for context in ("full_test", "kept_test_full_context", "kept_test_filtered_context"):
+                                     export_timeline=args.export_timeline, partition=args.partition)
+    for context in (f"full_{args.partition}", f"kept_{args.partition}_full_context", f"kept_{args.partition}_filtered_context"):
         for variant, score in results[context].items():
             print(f"{context} | {variant} | {score['query_count']} clips | accuracy {score['accuracy']:.2%} | "
                   f"Macro-F1 (present classes) {score['macro_f1_present_classes']:.2%}", flush=True)
+    print(f"Saved: {args.output_dir / 'result.json'}", flush=True)
+
+
+def evaluate_llm_main(argv):
+    from src.common.ollama import MODEL
+    from src.datasets.atlas_dione.llm_review import evaluate_review
+
+    parser = argparse.ArgumentParser(description="Review Atlas Dione RGB and KG disagreements with Qwen")
+    parser.add_argument("--replay", type=Path, required=True, help="Filtered replay report with prediction-only timelines")
+    parser.add_argument("--baseline-dir", type=Path, required=True)
+    parser.add_argument("--tip-run", type=Path, required=True, help="Binary head trained on instrument crops")
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--model", default=MODEL)
+    parser.add_argument("--dry-run", action="store_true", help="Save eligible Qwen inputs without calling Ollama")
+    args = parser.parse_args(argv)
+    evaluate_review(args.replay, args.baseline_dir, args.tip_run, args.output_dir, model=args.model, dry_run=args.dry_run)
     print(f"Saved: {args.output_dir / 'result.json'}", flush=True)
 
 

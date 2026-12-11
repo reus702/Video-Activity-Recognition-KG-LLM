@@ -30,6 +30,7 @@ DATASETS = {
         "train-tip-head": ("train_tip_head_main",),
         "train-action-head": ("train_action_head_main",),
         "replay-without-overlap": ("replay_without_overlap_main",),
+        "evaluate-llm": ("evaluate_llm_main",),
         "compare-sequence-rules": ("compare_sequence_rules_main",),
         "train-tools": ("train_tools_main",),
     },
