@@ -1360,3 +1360,271 @@ See `docs/FEW_SHOT_BASELINE.md` for both PowerShell commands.
   subset. Closure around the material followed by joint motion is a
   grasp cue. Sustained displacement of material held in the jaws is a
   pulling cue. The pilot measures instrument detection only.
+
+## ATLAS Dione action transitions
+
+- An exploratory audit used consecutive annotations ordered by start time
+  within a recording. It skipped pairs containing a marked attempt or
+  partial action. Rules were identified on the six support operators and
+  checked on the two validation operators. The temporal gap is the
+  current start minus the previous end. The primary audit admits gaps
+  from −1 s to under 30 s, with up to 1 s of overlap for offline analysis.
+- After `UVA Pick Up`, gaps below 2 s led to `UVA Pull Through` in 45/56
+  support and 31/37 validation transitions. Gaps of 2–30 s led to another
+  `UVA Pick Up` in 23/28 and 18/20. After `UVA Pull Through`, the next
+  action was `UVA Pick Up` in 42/43 and 31/32. The two suture transitions,
+  `Pick Up → Pull Through` and `Pull Through → Tie`, occurred in 32/37
+  and 29/29 support transitions and in 12/12 each on validation.
+- An offline replay used these five rules on the saved RGB rankings for
+  214 validation clips and ten prototype seeds. It used the preceding
+  clip's raw RGB top-1 and required that the preceding clip end before
+  the current clip ends. A rule could add 0.02 to the current runner-up
+  cosine score if both current candidates belonged to the same family
+  and the rule supported the runner-up. Accuracy and Macro-F1 rose
+  from 46.96% and 43.55% to 54.95% and 47.34%. Across all seeds, 227
+  predictions were corrected and 56 previously correct predictions
+  became errors. Requiring no overlap gave 53.08% and 46.15%.
+- The replay uses annotated clip bounds and model-predicted previous
+  actions. The evaluation is confined to validation and the rules have
+  yet to be integrated into the knowledge graph.
+
+## ATLAS Dione prototype and transition comparison
+
+- `atlas_dione compare-prototypes` reuses the saved RGB embeddings,
+  prototype seeds and subject split. It compares ten training clips per
+  class, all training clips for the two specialist pairs, and all 485
+  training clips across the 12 classes. The specialists only reorder a
+  `Pick Up` and `Pull Through` pair from the same family when they are
+  the two leading RGB candidates. All variants predict the same 12 labels.
+- Each visual variant runs with and without the five previously defined
+  temporal rules at a fixed cosine-score bonus of 0.02. The transition
+  starts from the previous clip's raw RGB prediction. The frozen split
+  has 214 validation clips and 208 test clips, with separate operators.
+- Test accuracy and Macro-F1 were 48.41% and 45.78% for ten clips per
+  class, 49.57% and 46.70% with specialists, and 55.29% and 52.60% with all
+  training clips. The temporal rules raised these results to 59.23% and
+  49.90%, 59.76% and 50.18%, and 66.35% and 55.49%, respectively.
+- With full support, the temporal rules corrected 38 test clips and
+  regressed 15. `UVA Pick Up` confused with `UVA Pull Through` fell
+  from 39 to 18 clips. The reverse confusion rose from 11 to 17.
+  Findings apply to annotated intervals. Rules are replayed in Python.
+  Results and intervention details are in
+  `outputs/atlas_dione_prototype_comparison/result.json`.
+- With full support and transition bonuses restricted to non-overlapping
+  neighbours, validation accuracy and Macro-F1 were 62.15% and 53.88%.
+  Test accuracy and Macro-F1 were 65.87% and 54.69%. The same 214
+  validation and 208 test clips are scored in every configuration. The
+  restriction applies only to the pairs eligible for a bonus. On test,
+  this variant corrected 30 clips and regressed 8 against full-support
+  RGB. The report is `outputs/atlas_dione_prototype_no_overlap/result.json`.
+
+## ATLAS Dione tool visibility and movement probe
+
+- In the manually boxed VOC subset, both tools are visible in every
+  frame of all seven one-arm and seven two-arm ball-placement clips.
+  Using box centres ten frames apart, the median fraction with visible
+  displacement in both tools was 17.3% for one-arm and 39.5% for
+  two-arm placement. This descriptive comparison uses image-space
+  displacement and includes camera motion.
+- The frozen left/right detector ran on the original 86 videos and
+  the 16 archived RGB frame times for all 907 clips. It processed
+  14,492 unique frames. For paired movement features, estimated
+  background motion was subtracted from box-centre displacement.
+  Pairs without a usable detection for both tools or a background
+  estimate were skipped. The support split fitted binary cue models
+  for ball placement, ring placement, UVA and suture. Validation set
+  the maximum bonus for each pair, and inference applied it only
+  when the pair was already the two leading candidates.
+- On the 208 test segments, full-support RGB with temporal rules
+  obtained 66.35% accuracy and 55.49% Macro-F1. Adding visibility
+  gave 67.31% and 53.91%. Adding movement gave 67.79% and 61.86%.
+  Movement corrected seven decisions and regressed four. The
+  `2 arms placing` class improved from two to six correct clips out
+  of six. Neither UVA class gained F1 from the movement bonus.
+  Validation accuracy and Macro-F1 with movement were 70.56% and
+  67.24%. The small held-out placement classes limit conclusions.
+- A separate nearest-example diagnostic selected one training clip
+  per class on validation from a grid of 1, 3, 5 and 10 neighbours.
+  With the same temporal rules it reached 73.08% test accuracy and
+  56.90% Macro-F1. Validation Macro-F1 fell to 48.73% from 55.34%,
+  so the operator splits do not consistently favour that approach.
+  The measurements, scoring scripts and reports are in
+  `outputs/atlas_dione_tool_motion_probe/`. These are offline
+  comparisons using annotated clip bounds.
+
+## ATLAS Dione graph export and UVA head pilot
+
+- The previous RGB, temporal and learned movement comparison made
+  67 test errors. It confused `UVA Pick Up` with `UVA Pull Through`
+  19 times and the reverse 17 times. The next common confusions were
+  `UVA Pick Up → UVA Tie` (5), `UVA Tie → UVA Pull Through` (4) and
+  `Suture Pull Through → Suture Tie` (4).
+- The Atlas Dione RDF/XML ontology defines the five temporal rules and
+  a movement cue supporting `2 arms placing` over `1 arm placing`.
+  The cue requires both tracks to move faster than 25 px/s after
+  camera compensation in at least 35% of at least four paired steps.
+  KnowRob 2 in WSL confirmed all 13 object-property facts. Python reads
+  the numerical conditions from the ontology and applies the bonuses.
+  The replay records the rule identifiers and accepts the verified
+  export through `--kg-rules`. Its five temporal rules exactly reproduce
+  the earlier rankings. The optional movement rule adds 0.02 and
+  reaches 66.82% accuracy and 60.12% Macro-F1 on validation, and 67.31%
+  and 58.27% on test. This movement rule is more specific than the
+  prior learned movement comparison across four pairs.
+- A class-balanced linear UVA head was fitted on 160 training embeddings
+  with the encoder frozen. Validation chose the regularization and
+  bounded bonus. It reorders only the two leading UVA candidates after
+  the graph. Overall test accuracy and Macro-F1 moved from 67.31% and
+  58.27% to 66.83% and 57.99%. The head remains experimental.
+  Exports, results and the head pilot are in `outputs/atlas_dione_kg/`.
+
+## ATLAS Dione local instrument crop heads
+
+- `atlas_dione train-tip-head` uses aligned YOLO boxes and the original
+  16 frame times to crop around the jaws and the surrounding material.
+  The frozen R(2+1)D encoder embeds each side and temporal half
+  separately. A half requires four of eight detections. The class-balanced
+  head receives those four local embeddings. The previous global UVA head
+  is absent from both the baseline and the new experiment.
+- Both trials reused the verified KnowRob rules. Validation chose the
+  regularization and maximum bonus. The three-class crop head improved
+  test accuracy from 67.31% to 71.15%, while Macro-F1 fell from 58.27% to
+  57.98% and `UVA Tie` F1 dropped from 38.10% to 20.00%. This comparison
+  is in `outputs/atlas_dione_tip_head_verified/`.
+- The focused `--pick-pull-only` trial used 91 `UVA Pick Up` and 50
+  `UVA Pull Through` training clips from the original support operators.
+  It changes the ranking only when those two actions lead after KG.
+  Validation selected a maximum bonus of 0.01. Accuracy and Macro-F1
+  were 68.69% and 60.85% on validation, and 69.71% and 58.91% on test.
+  It corrected seven test decisions and regressed two. On test,
+  `Pick Up → Pull Through` dropped from 18 to 14 and the reverse
+  dropped from 17 to 16. The `UVA Tie` decisions were preserved.
+  The report, crop feature cache and head are in
+  `outputs/atlas_dione_tip_head_pick_pull/`. The crops use tool boxes
+  as approximate local regions. There are no annotated jaw landmarks.
+
+## ATLAS Dione recording-level rule audit
+
+- The release README describes five task families and provides motion
+  cues only through video and tool boxes. The chronology was audited
+  using the interval sheets and the release's label encodings.
+- In the standalone `Pull Through` / `Pull Off` exercise, ten support,
+  four validation and two test recordings had five passes followed
+  by one `Pull Off`. Two other support recordings stopped after the
+  five passes. The offline rule requires six unmarked intervals,
+  at least five raw RGB predictions in the pull family, and that
+  the two pull labels lead on the current clip. It favours
+  `Pull Through` on positions 1–5 and `Pull Off` on position 6.
+- The bonus of 0.02 selected in validation corrected six decisions
+  there and one on test. On test, accuracy and Macro-F1 changed
+  from 69.71% and 58.91% to 70.19% and 62.08% when the pull rule
+  was applied alone. There were two `Pull Off` test examples.
+  The rule requires a complete recording with trustworthy segment
+  counts and should not be carried over to arbitrary video excerpts.
+- A repeated-Tie bonus selected on validation corrected one test
+  clip and regressed two. In four of the five changed test decisions
+  the previous RGB prediction that triggered the rule was wrong.
+  A rule to disfavour Tie as the first clip corrected one validation
+  decision and did not intervene on test. These are exploratory
+  replays over annotated clip bounds. The ontology is unchanged.
+  Results are in `outputs/atlas_dione_other_rules_probe/result.json`.
+
+## ATLAS Dione additional rule ablation
+
+- `atlas_dione compare-sequence-rules` replays the saved full-support
+  RGB, verified graph and two-class crop-head baseline. It tests the
+  pull protocol, Suture and UVA Tie repetition separately, and a ring
+  movement proxy. The ring proxy looks for close box centres and a
+  switch in the predominant moving tool. It had no eligible test
+  cases at the gate and did not improve either partition.
+- At +0.02 in isolation, the pull protocol corrected six validation
+  and one test clip with zero regressions. Suture Tie repetition
+  corrected one test clip and regressed one. UVA Tie repetition
+  regressed one test clip with zero corrections. With the three
+  nonzero weights selected on validation, the combined test result
+  was 70.19% accuracy and 62.10% Macro-F1. The pull protocol alone
+  obtained 70.19% and 62.08% compared with 69.71% and 58.91% for
+  the replayed baseline.
+- In a separate leave-one-operator-out check of the pull protocol,
+  the full-support RGB prototypes were refitted excluding each
+  operator in turn. Correct `Pull Off` predictions rose from 9/16
+  to 15/16 and correct `Pull Through` predictions from 74/90 to 86/90.
+  This confirmation uses the existing cohort and annotated segments.
+  The new rules remain in the experimental replay. Results are in
+  `outputs/atlas_dione_sequence_ablation/result.json`.
+
+## ATLAS Dione bonus sensitivity
+
+- One-factor sweeps kept the two-class crop head fixed. Validation
+  selected +0.02 for the pull protocol, the five existing temporal
+  rules and the two-arm motion rule. The grid extended to +0.12.
+- On the 208 test clips, raising the pull protocol or motion bonus
+  to +0.04 or +0.08 left accuracy and Macro-F1 at 70.19% and 62.08%.
+  Raising the existing temporal bonus to either value reduced them
+  to 69.71% and 61.90%. Doubling the additional Tie repetition
+  bonuses also lowered accuracy and Macro-F1 relative to their
+  original values. No experiment weights were changed.
+  The report is `outputs/atlas_dione_bonus_sensitivity/result.json`.
+
+## ATLAS Dione supervised 12-action visual head
+
+- `atlas_dione train-action-head` fits linear and one-hidden-layer
+  cosine heads to the 485 support embeddings from frozen R(2+1)D.
+  It selects training settings on validation RGB Macro-F1. The
+  chosen head has 128 hidden units, square-root inverse class
+  weighting and 20 epochs. On test it obtained 69.23% accuracy
+  and 60.28% Macro-F1.
+- A second validation grid selects the mix of normalized head
+  scores and prototype scores and the graph weights. The chosen
+  mix is 25% head and 75% prototype with bonuses of +0.08 on this
+  score scale. With fusion, test accuracy and Macro-F1 were
+  74.04% and 72.76% for visual scores, 81.25% and 73.51% with
+  verified KG rules, and 81.73% and 76.69% with the additional
+  offline pull protocol. The latter scored 74.77% and 67.98% on
+  validation. The same 208 test clips and subject split are used.
+- The original ten-shot RGB baseline scored 48.41% accuracy and
+  45.78% Macro-F1. The improvement to the final score combines
+  supervised visual training, fusion and rules. The isolated
+  graph and protocol contribution with the same visual scores
+  is +7.69 accuracy points and +3.93 Macro-F1 points on test.
+  These are offline results over annotated segments from the same
+  cohort. Checkpoint, calibration and confusion matrices are in
+  `outputs/atlas_dione_supervised_fusion/`.
+
+## ATLAS Dione overlap-free supervised replay
+
+- `atlas_dione replay-without-overlap` reloads the saved head and
+  calibration. Test filtering removes both entire clips whenever
+  their annotated intervals overlap by more than zero seconds,
+  including same-label overlaps. Removed intervals also block
+  temporal and protocol evidence. The full replay matches the
+  saved confusion matrices before filtering.
+- The strict subset contains 109 of 208 test clips, with 11
+  represented classes. Both `Pull Off` examples were excluded.
+  Accuracy and Macro-F1 over represented classes were 72.48% and
+  68.49% for the head, 76.15% and 79.52% for RGB fusion, and
+  84.40% and 81.67% for fusion with KnowRob. The best replay
+  scores 74.87% Macro-F1 over the fixed 12 classes.
+  Results are in `outputs/atlas_dione_fusion_no_overlap/result.json`.
+
+## ATLAS Dione light overlap and Streamlit replay
+
+- The saved fusion model was replayed without retraining. Keeping
+  overlaps up to one second retained 187/208 test clips and all 12
+  classes. Filtered clips were unavailable to the rules. RGB fusion
+  scored 72.73% accuracy and 72.15% Macro-F1. KnowRob reached 81.28%
+  and 75.18%, and the Python pull protocol reached 81.82% and 78.36%.
+  The full test replay reproduced 74.04% and 72.76% for RGB fusion,
+  81.25% and 73.51% for KnowRob, and 81.73% and 76.69% for the protocol.
+- Rule scoring and the pull protocol now live in `rule_replay.py`.
+  The supervised evaluation no longer imports the experimental
+  sequence comparison. Both old and new replays use the same
+  protocol ranking code.
+- The replay exports predicted actions, scores, timestamps and
+  matched-rule evidence without reference labels. The Atlas Dione
+  Streamlit page uses these records for questions through the
+  shared Ollama interface. The report and timeline are in
+  `outputs/atlas_dione_streamlit_replay/`. Live inference on
+  uploaded Atlas Dione videos is pending. The Qwen smoke test
+  explained the `Pull Off` prediction at 36.97–46.57 s using
+  its sixth position in the exercise.

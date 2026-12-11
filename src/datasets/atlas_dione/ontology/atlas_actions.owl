@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+         xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#"
+         xmlns:owl="http://www.w3.org/2002/07/owl#"
+         xmlns:atlas="https://example.org/atlas-dione/actions#" xml:base="https://example.org/atlas-dione/actions">
+  <owl:Ontology rdf:about="https://example.org/atlas-dione/actions"/>
+  <owl:Class rdf:about="#Action"/>
+  <owl:Class rdf:about="#Transition"/>
+  <owl:Class rdf:about="#MotionRule"/>
+  <owl:Class rdf:about="#VisualCue"/>
+  <owl:ObjectProperty rdf:about="#previousAction"/>
+  <owl:ObjectProperty rdf:about="#supportsAction"/>
+  <owl:ObjectProperty rdf:about="#observedCue"/>
+  <owl:ObjectProperty rdf:about="#alternativeAction"/>
+  <owl:DatatypeProperty rdf:about="#minGapSeconds"/>
+  <owl:DatatypeProperty rdf:about="#maxGapSeconds"/>
+  <owl:DatatypeProperty rdf:about="#bonus"/>
+  <owl:DatatypeProperty rdf:about="#minFraction"/>
+  <owl:DatatypeProperty rdf:about="#minPairedSteps"/>
+  <owl:DatatypeProperty rdf:about="#speedThreshold"/>
+
+  <atlas:Action rdf:about="#uvaPickUp"><rdfs:label>UVA Pick Up</rdfs:label></atlas:Action>
+  <atlas:Action rdf:about="#uvaPullThrough"><rdfs:label>UVA Pull Through</rdfs:label></atlas:Action>
+  <atlas:Action rdf:about="#suturePickUp"><rdfs:label>Suture Pick Up</rdfs:label></atlas:Action>
+  <atlas:Action rdf:about="#suturePullThrough"><rdfs:label>Suture Pull Through</rdfs:label></atlas:Action>
+  <atlas:Action rdf:about="#sutureTie"><rdfs:label>Suture Tie</rdfs:label></atlas:Action>
+  <atlas:Action rdf:about="#oneArmPlacing"><rdfs:label>1 arm placing</rdfs:label></atlas:Action>
+  <atlas:Action rdf:about="#twoArmsPlacing"><rdfs:label>2 arms placing</rdfs:label></atlas:Action>
+  <atlas:VisualCue rdf:about="#bothToolsActive"/>
+
+  <atlas:Transition rdf:about="#uvaPickUpThenPullThrough">
+    <atlas:previousAction rdf:resource="#uvaPickUp"/>
+    <atlas:supportsAction rdf:resource="#uvaPullThrough"/>
+    <atlas:minGapSeconds rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">-1</atlas:minGapSeconds>
+    <atlas:maxGapSeconds rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">2</atlas:maxGapSeconds>
+    <atlas:bonus rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.02</atlas:bonus>
+  </atlas:Transition>
+  <atlas:Transition rdf:about="#uvaPickUpThenPickUp">
+    <atlas:previousAction rdf:resource="#uvaPickUp"/>
+    <atlas:supportsAction rdf:resource="#uvaPickUp"/>
+    <atlas:minGapSeconds rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">2</atlas:minGapSeconds>
+    <atlas:maxGapSeconds rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">30</atlas:maxGapSeconds>
+    <atlas:bonus rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.02</atlas:bonus>
+  </atlas:Transition>
+  <atlas:Transition rdf:about="#uvaPullThroughThenPickUp">
+    <atlas:previousAction rdf:resource="#uvaPullThrough"/>
+    <atlas:supportsAction rdf:resource="#uvaPickUp"/>
+    <atlas:minGapSeconds rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">-1</atlas:minGapSeconds>
+    <atlas:maxGapSeconds rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">30</atlas:maxGapSeconds>
+    <atlas:bonus rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.02</atlas:bonus>
+  </atlas:Transition>
+  <atlas:Transition rdf:about="#suturePickUpThenPullThrough">
+    <atlas:previousAction rdf:resource="#suturePickUp"/>
+    <atlas:supportsAction rdf:resource="#suturePullThrough"/>
+    <atlas:minGapSeconds rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">-1</atlas:minGapSeconds>
+    <atlas:maxGapSeconds rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">30</atlas:maxGapSeconds>
+    <atlas:bonus rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.02</atlas:bonus>
+  </atlas:Transition>
+  <atlas:Transition rdf:about="#suturePullThroughThenTie">
+    <atlas:previousAction rdf:resource="#suturePullThrough"/>
+    <atlas:supportsAction rdf:resource="#sutureTie"/>
+    <atlas:minGapSeconds rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">-1</atlas:minGapSeconds>
+    <atlas:maxGapSeconds rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">30</atlas:maxGapSeconds>
+    <atlas:bonus rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.02</atlas:bonus>
+  </atlas:Transition>
+  <atlas:MotionRule rdf:about="#bothToolsActiveWhilePlacing">
+    <atlas:observedCue rdf:resource="#bothToolsActive"/>
+    <atlas:supportsAction rdf:resource="#twoArmsPlacing"/>
+    <atlas:alternativeAction rdf:resource="#oneArmPlacing"/>
+    <atlas:minFraction rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.35</atlas:minFraction>
+    <atlas:minPairedSteps rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">4</atlas:minPairedSteps>
+    <atlas:speedThreshold rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">25</atlas:speedThreshold>
+    <atlas:bonus rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.02</atlas:bonus>
+  </atlas:MotionRule>
+</rdf:RDF>

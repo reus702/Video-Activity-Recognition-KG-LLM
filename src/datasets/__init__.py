@@ -26,6 +26,11 @@ DATASETS = {
     },
     "atlas_dione": {
         "evaluate-rgb": ("evaluate_rgb_main",),
+        "compare-prototypes": ("compare_prototypes_main",),
+        "train-tip-head": ("train_tip_head_main",),
+        "train-action-head": ("train_action_head_main",),
+        "replay-without-overlap": ("replay_without_overlap_main",),
+        "compare-sequence-rules": ("compare_sequence_rules_main",),
         "train-tools": ("train_tools_main",),
     },
 }

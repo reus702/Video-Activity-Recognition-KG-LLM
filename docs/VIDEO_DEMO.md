@@ -73,3 +73,34 @@ input della revisione senza contattare Ollama. Nel replay verificato
 Qwen ha confermato l'unica clip selezionata in validazione e le due
 selezionate nel test. Il test complessivo del seed 0 è rimasto al
 99,05% di accuracy e Macro-F1.
+
+## Replay Atlas Dione con Qwen
+
+La pagina **Atlas Dione** legge le predizioni già calcolate sul test
+e mostra una registrazione alla volta. Qwen risponde alle domande
+usando la timeline, i timestamp originali e le evidenze attivate.
+Le etichette di riferimento e gli identificativi delle registrazioni
+restano fuori dalla richiesta al modello.
+
+```powershell
+.\.venv\Scripts\python.exe -B main.py atlas_dione replay-without-overlap `
+  --baseline-dir outputs/atlas_dione_rgb_baseline `
+  --action-run outputs/atlas_dione_supervised_fusion `
+  --kg-rules outputs/atlas_dione_kg/knowrob_rules.json `
+  --motion outputs/atlas_dione_tool_motion_probe/measurements.json `
+  --min-overlap-seconds 1 `
+  --export-timeline `
+  --output-dir outputs/atlas_dione_streamlit_replay
+```
+
+Il comando scrive in una nuova directory. La pagina usa
+`outputs/atlas_dione_streamlit_replay/reasoner_replay.json`. Per una
+nuova prova salva il replay in una directory libera. Il protocollo
+`Pull Off` si applica quando la registrazione ha tutti gli intervalli
+richiesti e le predizioni soddisfano la sua condizione.
+
+Il profilo Atlas Dione per nuovi video richiede il caricamento dei
+prototipi e della testa, YOLO sul video caricato e intervalli ottenuti
+dal video o forniti dall'utente. Il replay usa le annotazioni come
+confini degli intervalli e serve a verificare il flusso che porta le
+evidenze al reasoner.
